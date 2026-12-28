@@ -226,7 +226,7 @@ Buttons and forms for actions you are not allowed to perform are hidden, and the
 
 | Action | UI | Permission |
 |---|---|---|
-| Build | "Build package": tick approved signatures, "Name", "Version" → **Build & sign** | `packages.manage` |
+| Build | "Build package": tick approved or published signatures, "Name", "Version" → **Build & sign** | `packages.manage` |
 | Verify a file | "Verify a package file": "Paste the .forgepkg.json content" → **Verify integrity & signature** | any user |
 | Download | **Download signed package** (file `<name>-<version>.forgepkg.json`) | any user (the download is audited) |
 | Revoke | "Revocation reason" → **Revoke** (confirmation: "Revoke this package? This cannot be undone.") | `packages.manage` |
@@ -239,7 +239,7 @@ Buttons and forms for actions you are not allowed to perform are hidden, and the
 **List badges**: `published` for active packages, `revoked` for revoked ones.
 
 **Business rules**:
-- At least one signature is required, and every selected signature must be `approved`. Otherwise: "<slug> is '<state>': only approved signatures can be packaged".
+- At least one signature is required, and every selected signature must be `approved` or `published` (its current version was approved before). Otherwise: "<slug> is '<state>': only approved or published signatures can be packaged".
 - Building moves every included signature to `published`.
 - The manifest expires after 365 days.
 - An administrator creates the signing key first (Settings › Package signing keys); without one, building stops with that message.

@@ -2,16 +2,16 @@
 {% block title %}Packages{% endblock %}
 {% block content %}
 <h1>Signed protection packages</h1>
-<p class="muted">A package bundles APPROVED signature versions with their canonical source, every adapter rendering (only exportable ones), validation evidence, compatibility results and approvals — signed with Ed25519. Building it publishes the signatures. Packages are immutable; revocation is recorded and checked on verification.</p>
+<p class="muted">A package bundles APPROVED signature versions with their canonical source, every adapter rendering (only exportable ones), validation evidence, compatibility results and approvals — signed with Ed25519. Building it publishes the signatures; a published one can go into the next package too, so one general package can grow. Packages are immutable; revocation is recorded and checked on verification.</p>
 <div class="f-card f-scroll">{% if rows %}<table class="f-table"><thead><tr><th>Name</th><th>Version</th><th>Signatures</th><th>SHA-256</th><th>Key</th><th>Built by</th><th>When</th><th>Status</th></tr></thead><tbody>
 {% for p in rows %}<tr><td><a href="/packages/{{ p.id }}">{{ p.name }}</a></td><td>{{ p.version }}</td><td>{{ p.n }}</td><td class="mono small">{{ p.sha256[:16] }}…</td><td class="mono small">{{ p.key_id }}</td><td>{{ p.username }}</td><td class="small">{{ p.created_at|ts }}</td>
 <td>{% if p.revoked_at %}{{ m.state("revoked") }}{% else %}{{ m.state("published") }}{% endif %}</td></tr>{% endfor %}</tbody></table>{% else %}<div class="f-empty">No packages yet.</div>{% endif %}</div>
 <div class="f-grid two">
   {% if 'packages.manage' in me.perms %}<form class="f-card" method="post" action="/packages"><h2>Build package</h2><input type="hidden" name="csrf" value="{{ csrf }}">
-    {% if approved %}{% for s in approved %}<label style="display:flex;gap:.5rem;align-items:center;margin:.25rem 0"><input type="checkbox" name="sig" value="{{ s.id }}"> <span class="mono">{{ s.slug }}</span> v{{ s.current_version }} — {{ s.name }}</label>{% endfor %}
+    {% if approved %}{% for s in approved %}<label style="display:flex;gap:.5rem;align-items:center;margin:.25rem 0"><input type="checkbox" name="sig" value="{{ s.id }}"> <span class="mono">{{ s.slug }}</span> v{{ s.current_version }} — {{ s.name }} {{ m.state(s.state) }}</label>{% endfor %}
     <div class="row-f"><div><label class="f" for="pn">Name</label><input class="form-f" id="pn" name="name" required pattern="[A-Za-z0-9._-]{2,60}"></div><div><label class="f" for="pv">Version</label><input class="form-f" id="pv" name="version" required placeholder="1.0.0"></div></div>
     <button class="btn-f primary" style="margin-top:.6rem"><i class="bi bi-box-seam" aria-hidden="true"></i>Build &amp; sign</button>
-    {% else %}<div class="f-empty">No approved signatures. A signature needs a passed validation and an approval by someone other than its author.</div>{% endif %}
+    {% else %}<div class="f-empty">No approved or published signatures. A signature needs a passed validation and an approval by someone other than its author.</div>{% endif %}
   </form>{% endif %}
   <form class="f-card" method="post" action="/packages/verify"><h2>Verify a package file</h2><input type="hidden" name="csrf" value="{{ csrf }}">
     <label class="f" for="ve">Paste the .forgepkg.json content</label><textarea class="form-f" id="ve" name="envelope" rows="8"></textarea>

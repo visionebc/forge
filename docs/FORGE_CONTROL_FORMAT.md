@@ -87,7 +87,7 @@ A verdict is given per version: *exportable*, or what is missing.
 | `fwb-json` | JSON limits and schema | FORGE writes it |
 | `fwb-xml` | XML: entities, DTD and limits | FORGE writes it |
 | `fwb-graphql` | GraphQL: introspection, depth and batches | FORGE writes it |
-| `fwb-openapi` | OpenAPI: only what the contract allows | needs something of yours |
+| `fwb-openapi` | OpenAPI: data that breaks the contract | needs something of yours |
 | `fwb-websocket` | WebSocket: origin, size, extensions | FORGE writes it |
 | `fwb-grpc` | gRPC: size and rate | needs something of yours |
 | `fwb-extended-signature` | Attack signatures inside JSON, XML, GraphQL, gRPC and MCP (from 8.0) | FORGE writes it: a setting of the profile, so `objects` is `[]` |
@@ -133,6 +133,13 @@ The FortiADC API does not spell its fields as the CLI does (`request-url` is `ur
 - *URL access* rules answer "maximum number of entries" on the 7.6.8 lab unit even with none configured. They work on 8.0.8.
 - *MCP security* blocks a message over the limit or outside the MCP schema, when the server behind it answers MCP and gives a session. Without that answer it inspects nothing.
 - The crawler counter (403 and 404 answers) blocks the client with the action *block period*; with *deny* it refuses one request of every N. The brute-force login counter never tripped in the lab: for a login use the frequency of `fwb-custom-rule`.
+- *OpenAPI* (8.0.8) blocks a wrong data type, a missing required parameter and a JSON field the contract does not have. A path or a method outside the contract passes: pair it with *URL access* and *Allowed HTTP methods*. Upload the contract to the FortiWeb first; SATOM asks for the name of that file.
+- *Signature exception* (8.0.8) works for one URL: the same text passes there and is blocked on any other. One request often trips several signatures, so read the attack log after each exception and add the next one only if it is still blocked.
+- *gRPC* (`fwb-grpc`) cannot be installed on 8.0.8 build 0140: the FortiWeb refuses every IDL file (error -3000) and refuses the rule without one (-56). Standard Protection already blocks an SQL injection inside a gRPC message there.
+- `fwb-extended-signature` uses the signature policy of the profile: with a policy that has no Fortinet signatures it blocks nothing.
+- *MCP security* checks the schema only in a session whose `initialize` it saw. A bad message sent before leaves that session unchecked.
+- *Thresholds* with *block period* block the address of the client for the whole period, also for normal requests. Test them last, or from another address.
+- `sqli-union-select` also blocks ordinary text that has the words "union select" together.
 - *Padding oracle* blocks a client that repeats the last cipher block behind a different one. After some 60 different tokens from one client it no longer blocked that client.
 
 ## What has been tested, and how
@@ -152,6 +159,8 @@ A control for FortiGate or FortiADC is therefore a *candidate*: test it on your 
 3. If a step fails, or when you choose **Remove from the device**, SATOM puts back what was there.
 
 SATOM never deletes an object it did not create, and FORGE never writes to SATOM.
+
+A newer package updates a control or a signature that is already on the device: SATOM takes the old version off, installs the new one in the same place and puts the old one back if that fails. The protection is off for a few seconds in between.
 
 ## Threat feeds
 

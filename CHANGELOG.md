@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.28.3 — 2026-12-28 — The documentation covers the general package and what was measured
+- **Device controls** (document): how an update replaces the version on the device, and what was measured for OpenAPI, signature exceptions, gRPC, extended signatures, MCP and thresholds. ATLAS answers from it.
+- **User guide**: how to grow one package version after version.
+
+## 0.28.2 — 2026-12-28 — The OpenAPI control says what it really checks
+- **Device controls**: the OpenAPI control was called "only what the contract allows". FortiWeb checks the data of the paths in the contract (types, required parameters, JSON fields) and lets a path or a method outside it pass. The title now says so, and a warning names the two controls that close the rest: URL access and Allowed HTTP methods.
+
+## 0.28.1 — 2026-12-28 — A published signature goes into the next package
+- **Packages**: a published signature can be packaged again, so one general package can grow version after version. Before, only signatures approved and never packaged could be chosen. Editing a signature still voids its approval.
+
 ## 0.28.0 — 2026-12-28 — One command installs FORGE
 - **Installer**: `install.sh` checks the server, downloads the package, compares its checksum and starts the Docker stack. Running it again updates. Options for the address, the ports, the directory, a given version and a server without Internet: see the document *Docker deployment*.
 - The port of the Manual Lab proxy and the name of the stack can be chosen at the first install, so two stacks fit on one server.

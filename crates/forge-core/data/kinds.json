@@ -2405,7 +2405,7 @@
   "plan": [
    33
   ],
-  "title": "OpenAPI: only what the contract allows",
+  "title": "OpenAPI: data that breaks the contract",
   "mode": "config",
   "use": "An API with a published contract.",
   "objects": [
@@ -2438,7 +2438,8 @@
   ],
   "warnings": [
    "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses.",
-   "$OPENAPI is the name of a contract file already uploaded to the FortiWeb."
+   "$OPENAPI is the name of a contract file already uploaded to the FortiWeb.",
+   "A path or a method that is not in the contract passes (measured on 8.0.8): pair it with URL access and Allowed HTTP methods."
   ]
  },
  {

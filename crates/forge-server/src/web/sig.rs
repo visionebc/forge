@@ -391,7 +391,7 @@ pub async fn configure_lab(st: &AppState, host: &str, user: &str, pw: &str, vdom
 pub async fn packages(State(st): State<AppState>, jar: CookieJar, Query(q): Query<Form>) -> R {
     let u = auth::require(&st, &jar).await?;
     let rows = list(&st.db, "SELECT p.id, p.name, p.version, p.sha256, p.key_id, p.created_at, p.revoked_at, p.revoked_reason, u.username, jsonb_array_length(p.envelope->'manifest'->'signatures') AS n FROM packages p LEFT JOIN users u ON u.id=p.created_by ORDER BY p.created_at DESC").await?;
-    let approved = list(&st.db, "SELECT s.id, s.slug, s.current_version, v.doc->>'name' AS name FROM signatures s JOIN signature_versions v ON v.signature_id=s.id AND v.version=s.current_version WHERE s.state='approved' ORDER BY s.slug").await?;
+    let approved = list(&st.db, "SELECT s.id, s.slug, s.current_version, v.doc->>'name' AS name, s.state FROM signatures s JOIN signature_versions v ON v.signature_id=s.id AND v.version=s.current_version WHERE s.state IN ('approved','published') ORDER BY s.slug").await?;
     render(&st, Some(&u), "packages.html", json!({"rows": rows, "approved": approved, "msg": q.get("msg"), "verify": q.get("verify")}))
 }
 

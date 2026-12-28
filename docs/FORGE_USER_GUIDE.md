@@ -163,7 +163,7 @@ The author of a version cannot approve it. They see "You authored this version: 
 
 ### 2.8 Build a package (permission `packages.manage`)
 
-1. Go to **Packages**. "Build package" lists the `approved` signatures.
+1. Go to **Packages**. "Build package" lists the `approved` and `published` signatures and controls.
 2. Tick the signatures, enter a "Name" (letters, digits, `.`, `_`, `-`) and a "Version" (for example `1.0.0`).
 3. Click **Build & sign**. FORGE signs the package with Ed25519, opens its page, and moves the included signatures to `published`.
 4. Click **Download signed package** to get `<name>-<version>.forgepkg.json`.
@@ -175,6 +175,12 @@ The author of a version cannot approve it. They see "You authored this version: 
    1. On its page, enter a "Revocation reason" (at least 5 characters).
    2. Click **Revoke** and confirm "Revoke this package? This cannot be undone.".
    Revoked packages fail verification from then on.
+
+**One general package that grows.** Keep the same "Name" and raise the "Version": tick everything the package had, plus what is new. A `published` entry can be packaged again without a new approval; one you edited needs its approval first. In SATOM the operator imports the newer version and deploys it over the old one.
+
+- SATOM names the version it replaces, installs the new one in the same place and puts the old one back if that fails.
+- A release belongs to one package version and one firmware build: each entry of the new version counts as released after SATOM deploys it on that build and reads it back.
+- A package can carry FortiWeb, FortiGate and FortiADC controls together with signatures. Each device only takes what has a rendering for its product.
 
 ### 2.9 Record coverage (permission `coverage.edit`)
 

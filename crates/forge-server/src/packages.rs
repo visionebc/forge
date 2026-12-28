@@ -1,5 +1,5 @@
-//! Package build/sign/verify. Only APPROVED signature versions can be packaged;
-//! building publishes them (Approved -> Published, system gate). The content of a
+//! Package build/sign/verify. Only APPROVED signature versions can be packaged, published ones
+//! again too; building publishes them (Approved -> Published, system gate). The content of a
 //! package is immutable (DB rule); it can be revoked, or re-signed when its key is revoked.
 
 use crate::state::AppState;
@@ -127,11 +127,16 @@ pub async fn build(st: &AppState, name: &str, version: &str, sig_ids: &[Uuid], u
     let key = signing_key(st).await?;
     let fw_targets = fortiweb_targets(st).await?;
     let mut entries = Vec::new();
+    let mut fresh = Vec::new();
     for sid in sig_ids {
         let (slug, state, ver, rule_id, doc): (String, String, i32, i32, Value) = sqlx::query_as(
             "SELECT s.slug, s.state, s.current_version, s.rule_id, v.doc FROM signatures s JOIN signature_versions v ON v.signature_id=s.id AND v.version=s.current_version WHERE s.id=$1")
             .bind(sid).fetch_one(&st.db).await?;
-        if state != "approved" { bail!("{slug} is '{state}': only approved signatures can be packaged"); }
+        match state.as_str() {
+            "approved" => fresh.push((*sid, ver)),
+            "published" => {} // editing resets the state, so this version still holds its approval
+            _ => bail!("{slug} is '{state}': only approved or published signatures can be packaged"),
+        }
         let renderings = if forge_core::controls::is_control(&doc) {
             let c = forge_core::controls::Control::from_json(&doc).map_err(|e| anyhow::anyhow!("{slug}: invalid doc {e:?}"))?;
             crate::controls::renderings(st, &c, *sid, ver, &slug, rule_id).await?
@@ -176,9 +181,8 @@ pub async fn build(st: &AppState, name: &str, version: &str, sig_ids: &[Uuid], u
         .bind(id).bind(name).bind(version).bind(&env).bind(env["sha256"].as_str()).bind(env["signature"]["key_id"].as_str()).bind(user)
         .execute(&mut *tx).await?;
     tx.commit().await?;
-    for sid in sig_ids {
-        let ver: i32 = sqlx::query_scalar("SELECT current_version FROM signatures WHERE id=$1").bind(sid).fetch_one(&st.db).await?;
-        crate::lab::transition_system(st, *sid, ver, State::Published, &format!("included in package {name} {version}"), json!({"package_id": id})).await?;
+    for (sid, ver) in fresh {
+        crate::lab::transition_system(st, sid, ver, State::Published, &format!("included in package {name} {version}"), json!({"package_id": id})).await?;
     }
     crate::audit::log(&st.db, Some(user), "user", "package.build", "package", &id.to_string(), json!({"name": name, "version": version, "sha256": env["sha256"], "signatures": sig_ids})).await?;
     Ok(id)

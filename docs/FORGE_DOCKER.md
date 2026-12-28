@@ -38,7 +38,7 @@ stack. At the end it prints the address and the file with the administrator's pa
 ### Server without Internet
 On a computer with Internet and Docker:
 ```bash
-V=0.28.0
+V=0.28.3
 B=https://github.com/visionebc/forge/releases/download/v$V
 curl -fLO $B/install.sh -fLO $B/forge-docker-$V.tar -fLO $B/forge-docker-$V.tar.sha256
 I="postgres:15-bookworm nginx:alpine docker:29-dind mitmproxy/mitmproxy:11.1.3"
@@ -48,14 +48,14 @@ docker save $I | gzip > base-images.tar.gz
 Copy the four files to the server and run there:
 ```bash
 sudo docker load < base-images.tar.gz
-sudo bash install.sh --file forge-docker-0.28.0.tar
+sudo bash install.sh --file forge-docker-0.28.3.tar
 ```
 
 ### Install from the source code
 The Compose stack is in `deployment/docker`. The first build compiles everything and takes several minutes.
 ```bash
 git clone https://github.com/visionebc/forge && cd forge
-docker build -t forge:0.28.0 -f deployment/docker/Dockerfile .
+docker build -t forge:0.28.3 -f deployment/docker/Dockerfile .
 cd deployment/docker && sudo ./setup.sh
 ```
 Run `setup.sh` instead of `docker compose up` the first time: it creates the secrets and the certificate that

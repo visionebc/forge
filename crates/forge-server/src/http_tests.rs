@@ -151,6 +151,9 @@ async fn end_to_end_security_and_lifecycle() {
     assert_eq!(s, StatusCode::SEE_OTHER, "{h:?}");
     let state: String = sqlx::query_scalar("SELECT state FROM signatures WHERE id=$1").bind(sid_u).fetch_one(&st.db).await.unwrap();
     assert_eq!(state, "published");
+    // the next version of the package carries what is already published
+    let (_, h, _) = send(&app, form("/packages", &rex, format!("name=test-pack-next&version=1.1.0&sig={sid}&csrf={rex_csrf}"))).await;
+    assert!(self::loc(&h).starts_with("/packages/"), "{}", self::loc(&h));
     let env: Value = sqlx::query_scalar("SELECT envelope FROM packages WHERE name='test-pack'").fetch_one(&st.db).await.unwrap();
     assert_eq!(crate::packages::verify(&st, &env).await.unwrap()["valid"], json!(true));
     let cand = env["manifest"]["signatures"][0]["renderings"].as_array().unwrap().iter().find(|r| r["firmware"] == cand_fw).expect("candidate rendering for the build SATOM reports");
