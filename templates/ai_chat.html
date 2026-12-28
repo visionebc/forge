@@ -1,0 +1,54 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "ai_chat" %}
+{% block title %}ATLAS chat{% endblock %}
+{% block head %}{% if pending %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block content %}
+{% set modes = {"propose": ["b-ok", "Proposes — every action waits for your click"], "reversible": ["b-warn", "Escalations run at once; opening a research case waits for your click"], "auto": ["b-bad", "Runs every allowed action at once"]} %}
+<h1>ATLAS chat</h1>
+<p class="muted">Talk to ATLAS, FORGE's principal agent: ask about FORGE, device controls, CVEs, cases and signatures (it looks in FORGE's knowledge base first), let it open a research case or escalate to a specialist agent.
+Autonomy: <span class="badge-f {{ modes[autonomy][0] }}">{{ autonomy }}</span> <span class="small">{{ modes[autonomy][1] }}{% if me.is_admin %} · <a href="/settings/ai/chat">change</a>{% endif %}</span>.
+Approving, signing, deploying and closing cases stay with people in every mode.</p>
+{% if not can_run %}<div class="warnbox small">Chatting needs the <b>ai.run</b> permission. Ask an administrator (Settings › Access › Users).</div>{% endif %}
+<div class="f-grid" style="grid-template-columns:minmax(200px,260px) 1fr;align-items:start">
+<section class="f-card"><h2 style="display:flex;align-items:center;justify-content:space-between">Chats
+  <a class="btn-f primary" href="/ai/chat" aria-label="New chat" title="New chat" style="width:34px;padding:0;justify-content:center"><i class="bi bi-plus-lg" aria-hidden="true"></i></a></h2>
+  <ul style="list-style:none;padding:0;margin:.6rem 0 0">
+  {% for c in chats %}<li style="padding:.3rem 0;border-bottom:1px solid var(--f-border)"><a href="/ai/chat/{{ c.id }}" {% if chat and chat.id == c.id %}aria-current="page" style="font-weight:600"{% endif %}>{{ c.title }}</a><div class="small muted">{{ c.updated_at|ts }}</div></li>
+  {% else %}<li class="muted small">No chats yet.</li>{% endfor %}
+  </ul>
+</section>
+<section class="f-card f-col">
+  {% if chat %}<h2>{{ chat.title }}</h2>{% else %}<h2>New chat</h2><p class="muted small">Example: "Open a research case for CVE-2021-41773 and have the CVE researcher summarise it."</p>{% endif %}
+  {% for x in messages %}
+  <div id="m{{ x.id }}" style="margin:.5rem 0;padding:.6rem .8rem;border-radius:8px;border:1px solid var(--f-border);{% if x.role == 'user' %}margin-left:15%;background:var(--f-code-bg){% else %}margin-right:10%{% endif %}">
+    <div class="small muted">{% if x.role == 'user' %}<i class="bi bi-person" aria-hidden="true"></i> {{ me.username }}{% else %}<i class="bi bi-stars" aria-hidden="true"></i> ATLAS{% if x.model %} · {{ x.model }}{% endif %}{% if x.duration_ms %} · {{ (x.duration_ms / 1000)|round(1) }} s{% endif %}{% endif %} · {{ x.created_at|ts }}</div>
+    {% if x.status == 'pending' %}<p class="muted"><i class="bi bi-hourglass-split" aria-hidden="true"></i> ATLAS is thinking… (this page refreshes by itself)</p>
+    {% else %}<div style="white-space:pre-wrap{% if x.status == 'failed' %};color:var(--f-bad){% endif %}">{{ x.body }}</div>{% endif %}
+    {% if x.sources %}<details class="small" style="margin-top:.5rem"><summary><i class="bi bi-book" aria-hidden="true"></i> Knowledge base consulted first ({{ x.sources|length }})</summary><ol style="margin:.3rem 0 0;padding-left:1.4rem">{% for s in x.sources %}<li><a href="{{ s.href }}">{{ s.title }}</a></li>{% endfor %}</ol></details>{% endif %}
+    {% for a in x.actions %}{% set k = a.args.kind %}
+    <div style="margin-top:.5rem;padding:.5rem .7rem;border-left:3px solid var(--f-border);background:color-mix(in srgb, var(--f-info) 6%, transparent)">
+      <div><b>{% if k == 'create_research' %}<i class="bi bi-journal-plus" aria-hidden="true"></i> Open research case{% elif k == 'delegate' %}<i class="bi bi-diagram-3" aria-hidden="true"></i> Escalate to {{ a.args.agent }}{% else %}{{ k or "unknown action" }}{% endif %}</b>
+        {% set sb = {"proposed": "b-info", "running": "b-warn", "done": "b-ok", "failed": "b-bad", "invalid": "b-bad", "dropped": "b-neutral", "dismissed": "b-neutral"} %}
+        <span class="badge-f {{ sb[a.state] or 'b-neutral' }}">{{ a.state }}{% if a.auto %} · by ATLAS{% endif %}</span></div>
+      <div class="small">{% if k == 'create_research' %}{{ a.args.title }}{% if a.args.cves %} · {{ a.args.cves|join(", ") }}{% endif %}{% if a.args.summary %}<br><span class="muted">{{ a.args.summary }}</span>{% endif %}
+        {% elif k == 'delegate' %}{{ a.args.subject_type }} <span class="mono">{{ a.args.subject_id }}</span> — {{ a.args.objective }}{% endif %}</div>
+      {% if a.result %}<div class="small"><a href="{{ a.result.href }}"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> {{ a.result.label }}</a></div>{% endif %}
+      {% if a.error %}<div class="small" style="color:var(--f-bad)">{{ a.error }}</div>{% endif %}
+      {% if a.note %}<div class="small muted">{{ a.note }}</div>{% endif %}
+      {% if a.state == 'proposed' and can_run %}<div class="f-actions">
+        <form method="post" action="/ai/chat/{{ chat.id }}/action" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="message_id" value="{{ x.id }}"><input type="hidden" name="idx" value="{{ loop.index0 }}"><input type="hidden" name="decision" value="dismiss"><button class="btn-f">Dismiss</button></form>
+        <form method="post" action="/ai/chat/{{ chat.id }}/action" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="message_id" value="{{ x.id }}"><input type="hidden" name="idx" value="{{ loop.index0 }}"><input type="hidden" name="decision" value="run"><button class="btn-f primary"><i class="bi bi-play-fill" aria-hidden="true"></i>Run</button></form>
+      </div>{% endif %}
+    </div>{% endfor %}
+  </div>
+  {% endfor %}
+  <span id="end"></span>
+  {% if can_run %}
+  <form method="post" action="{{ '/ai/chat/' ~ chat.id if chat else '/ai/chat' }}" class="f-col"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="chat-msg" class="f-sr">Message to ATLAS</label>
+    <textarea id="chat-msg" name="message" class="form-f" rows="3" maxlength="8000" required placeholder="Ask ATLAS…" {% if pending %}disabled{% endif %} style="font-family:inherit"></textarea>
+    <div class="f-actions"><button class="btn-f primary" {% if pending %}disabled{% endif %}><i class="bi bi-send" aria-hidden="true"></i>Send</button></div>
+  </form>
+  {% endif %}
+</section>
+</div>
+{% endblock %}

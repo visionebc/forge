@@ -1,0 +1,23 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Endpoints{% endblock %}
+{% block crumbs %} › Endpoints{% endblock %}
+{% block doc %}
+<h1>API &amp; endpoint inventory</h1>
+<p class="muted">Generated from the router source (<code>web/mod.rs</code>, <code>api.rs</code>): every route, its handler function, the authentication/permission checks found in the handler (and the guard helpers it calls) and the tests that hit it. Request/response details are on each handler's page; the JSON API is described in <a href="/docs/FORGE_API_REFERENCE">API reference</a> and <a href="/api/v1/openapi.json">OpenAPI</a>.</p>
+<pre class="mermaid">graph LR
+  B[Browser: templates + forge.js] -->|HTML forms, links, XHR| N[nginx :8080] --> R[axum router web/mod.rs]
+  C[API client / SATOM / pentest] -->|Bearer forge_...| N
+  R --> P[web::pages / web::sig / web::settings / web::devdocs] --> DB[(PostgreSQL)]
+  R --> A[api.rs /api/v1] --> DB
+  P --> J[jobs queue] --> W[workers]
+</pre>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Method</th><th>Path</th><th>Handler</th><th>Purpose</th><th>Auth</th><th>Checks</th><th>Tests</th><th>Defined at</th></tr></thead><tbody>
+{% for r in rows %}{% set e = r.e %}<tr><td><span class="badge-f {{ 'b-info' if e.method == 'GET' else 'b-warn' }}">{{ e.method }}</span></td><td class="mono small">{{ e.path }}</td>
+<td>{% if e.handler_id %}{{ d.fnlink(e.handler_id, e.handler) }}{% else %}<span class="small">{{ e.handler }}</span>{% endif %}{% if e.layer %}<div class="small muted">{{ e.layer }}</div>{% endif %}</td><td class="small">{{ r.purpose or "" }}</td>
+<td>{% if e.auth == "authenticated" %}<span class="badge-f b-ok"><i class="bi bi-lock" aria-hidden="true"></i>auth</span>{% else %}<span class="badge-f b-warn"><i class="bi bi-unlock" aria-hidden="true"></i>{{ e.auth or "public" }}</span>{% endif %}</td>
+<td class="small">{{ e.permissions|join("; ") }}</td><td>{% if e.tests %}<span class="badge-f b-ok">{{ e.tests|length }}</span>{% else %}<span class="badge-f b-bad">0</span>{% endif %}</td><td>{{ d.src(e.file, e.line) }}</td></tr>{% endfor %}</tbody></table></div>
+<section class="f-card" id="frontend"><h2>Frontend → backend mapping</h2>
+<p class="muted small">Every form action, link and XHR/fetch URL found in templates and <code>static/forge.js</code>, matched to a route. {{ unmatched }} reference(s) did not match a route (external/anchor links or dynamic URLs).</p>
+<div class="f-scroll"><table class="f-table"><thead><tr><th>Source</th><th>Element</th><th>Method</th><th>URL</th><th>Route</th><th>Handler</th></tr></thead><tbody>
+{% for x in frontend %}<tr><td>{{ d.src(x.file, x.line) }}</td><td class="small">{{ x.element }}</td><td class="small">{{ x.method }}</td><td class="mono small">{{ x.url }}</td><td class="mono small">{{ x.endpoint or "—" }}</td><td>{% if x.handler %}{{ d.fnlink(x.handler, x.handler|replace("crates/forge-server/src/", "")) }}{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

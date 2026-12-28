@@ -1,0 +1,10 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Test inventory{% endblock %}
+{% block crumbs %} › Test inventory{% endblock %}
+{% block doc %}
+<h1>Test inventory{% if cat %} · {{ cat }}{% endif %}</h1>
+<p class="muted">{{ rows|length }} test(s). Categories come from each test's analysis. Not present in FORGE (none found in the repository): UI/browser tests, performance/load tests, CI pipelines — see gaps.</p>
+<p class="small">{% for c in cats %}<a class="badge-f {{ 'b-brand' if c == cat else 'b-neutral' }}" href="/docs/dev/tests?category={{ c }}">{{ c }}</a> {% endfor %}{% if cat %}<a class="small" href="/docs/dev/tests">clear</a>{% endif %}</p>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Test</th><th>Module</th><th>Location</th><th>What it verifies</th><th>Categories</th><th>Assertions</th><th>Endpoints hit</th><th>Functions covered</th><th>Result</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ d.fnlink(r.id, r.name) }}</td><td class="small">{{ r.module }}</td><td>{{ d.src(r.file, r.line, r.end) }}</td><td class="small">{{ r.purpose }}</td><td class="small">{% for c in r.categories or [] %}<span class="badge-f b-info">{{ c }}</span> {% endfor %}</td><td>{{ r.assertions }}</td><td>{{ r.hits }}</td><td>{{ r.covers }}</td><td>{{ d.result(r.result) }}</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

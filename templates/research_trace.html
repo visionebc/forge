@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "research" %}
+{% block title %}Trace · {{ r.title }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/research/{{ r.id }}">← {{ r.title }}</a></p>
+<h1>Trace</h1>
+<p>{{ m.state(r.status) }} <span class="muted small">Every call FORGE made for this case and its signatures: the requests through the FortiWeb to the site, SATOM's answers and every call SATOM made to the FortiWeb for them, where the FortiWeb forwards (derived from its configuration), the AI agents' prompts and replies. Each one shows the request, the response, the status and the time. Jobs, lab runs and the audit trail are below.</span></p>
+<div class="f-actions"><a class="btn-f" href="/research/{{ r.id }}/trace?format=json"><i class="bi bi-download" aria-hidden="true"></i>Download JSON</a></div>
+
+<section class="f-card"><h2><i class="bi bi-diagram-3" aria-hidden="true"></i>Calls step by step ({{ events|length }})</h2>
+  {% for e in events %}<details style="margin-top:.4rem"><summary><span class="mono small">#{{ e.id }}</span> {{ e.at|ts }} · <b>{{ e.step }}</b> · {{ e.actor }} → {{ e.peer }}
+    {% if e.method %}· <span class="mono small">{{ e.method }} {{ e.url }}</span>{% endif %}
+    {% if e.status is not none %}· <span class="badge-f {% if e.status == 0 %}b-bad{% else %}b-ok{% endif %}">{{ e.status }}</span>{% endif %}
+    {% if e.duration_ms is not none %}· {{ e.duration_ms }} ms{% endif %}{% if e.job_id %} · job {{ e.job_id }}{% endif %}
+    {% if e.error %}<span class="badge-f b-bad">error</span>{% endif %}</summary>
+    {% if e.error %}<p class="small"><b>Error:</b> <span class="mono">{{ e.error }}</span></p>{% endif %}
+    {% if e.step == "ai.chat" %}
+      <h3 class="small">System prompt</h3><pre style="max-height:20rem;overflow:auto">{{ e.request.system }}</pre>
+      <h3 class="small">User message (context sent, redacted)</h3><pre style="max-height:20rem;overflow:auto">{{ e.request.user }}</pre>
+      {% if e.response %}<h3 class="small">Reply · {{ e.response.prompt_tokens }} prompt / {{ e.response.completion_tokens }} completion tokens</h3><pre style="max-height:20rem;overflow:auto">{{ e.response.text }}</pre>{% endif %}
+    {% elif e.step == "fortiweb.backend" %}
+      <p class="small"><span class="badge-f b-warn">derived</span> Read from the FortiWeb configuration, not observed on the wire.</p>
+      {% if not e.error %}<p class="mono small">{% for v in e.response.vips %}{{ v.effective_ip or v.vip or v.id }}{% if not loop.last %}, {% endif %}{% else %}VIP ?{% endfor %} → {{ e.response.vserver }} → policy {{ e.response.policy }} → WPP {{ e.response.web_protection_profile }} → pool {{ e.response.server_pool }}{% if e.response.health_check %} (health {{ e.response.health_check }}){% endif %} →
+        {% for b in e.response.backends %}{{ b.ip or b.domain }}:{{ b.port }}{% if b.status != "enable" %} ({{ b.status }}){% endif %}{% if not loop.last %}, {% endif %}{% else %}no back-end server{% endfor %}</p>{% endif %}
+      <h3 class="small">Configuration read</h3><pre style="max-height:20rem;overflow:auto">{{ e.response|tojson_pretty }}</pre>
+    {% elif e.step == "satom.fortiweb" %}
+      {% if e.response %}<p class="small">{{ e.response.note }}</p>{% endif %}<p class="muted small">SATOM's call to the FortiWeb at {{ e.request.at }}.</p>
+    {% elif e.step == "poc.request" %}
+      <h3 class="small">Request</h3><pre style="max-height:20rem;overflow:auto">{{ e.request|tojson_pretty }}</pre>
+      <h3 class="small">Response (through the FortiWeb)</h3><pre style="max-height:20rem;overflow:auto">{{ e.response.headers|join("\n") }}
+
+{{ e.response.body }}</pre>
+    {% else %}
+      <h3 class="small">Request</h3><pre style="max-height:20rem;overflow:auto">{{ e.request|tojson_pretty }}</pre>
+      <h3 class="small">Response</h3><pre style="max-height:20rem;overflow:auto">{{ e.response|tojson_pretty }}</pre>
+    {% endif %}
+  </details>{% else %}<p class="muted small">Nothing recorded yet. Calls are recorded from FORGE 0.11.0 on; older PoC runs keep their evidence on the case page.</p>{% endfor %}
+</section>
+
+<section class="f-card"><h2><i class="bi bi-list-task" aria-hidden="true"></i>Jobs ({{ jobs|length }})</h2>
+  {% if jobs %}<div class="f-scroll"><table class="f-table"><thead><tr><th>Job</th><th>Kind</th><th>Status</th><th>Attempts</th><th>Queued</th><th>Started</th><th>Finished</th><th>Time</th><th>Payload</th><th>Last error</th></tr></thead><tbody>
+  {% for j in jobs %}<tr><td class="mono">{{ j.id }}</td><td class="mono">{{ j.kind }}</td><td>{{ m.state(j.status) }}</td><td>{{ j.attempts }}/{{ j.max_attempts }}</td>
+    <td class="small">{{ j.created_at|ts }}</td><td class="small">{% if j.started_at %}{{ j.started_at|ts }}{% else %}—{% endif %}</td><td class="small">{% if j.finished_at %}{{ j.finished_at|ts }}{% else %}—{% endif %}</td>
+    <td>{% if j.ms is not none %}{{ j.ms }} ms{% else %}—{% endif %}</td><td class="mono small">{{ j.payload|tojson }}</td><td class="small">{{ j.last_error }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted small">No jobs for this case.</p>{% endif %}
+</section>
+
+<section class="f-card"><h2><i class="bi bi-robot" aria-hidden="true"></i>AI agents ({{ ai_tasks|length }})</h2>
+  {% for t in ai_tasks %}<details style="margin-top:.4rem"><summary><a href="/ai/tasks/{{ t.id }}">{{ t.agent_slug }}</a> on {{ t.subject_type }} · {{ m.state(t.status) }} · review {{ t.review_state }} · {{ t.provider_name }} {{ t.model }}
+    {% if t.duration_ms is not none %}· {{ t.duration_ms }} ms{% endif %}{% if t.prompt_tokens is not none %} · {{ t.prompt_tokens }}/{{ t.completion_tokens }} tokens{% endif %} · {{ t.created_at|ts }}</summary>
+    {% if t.instruction %}<h3 class="small">Instruction</h3><pre>{{ t.instruction }}</pre>{% endif %}
+    {% if t.error %}<p class="small"><b>Error:</b> <span class="mono">{{ t.error }}</span></p>{% endif %}
+    {% if t.output %}<h3 class="small">Output</h3><pre style="max-height:20rem;overflow:auto">{{ t.output }}</pre>{% endif %}
+    {% if t.artifact_issues %}<h3 class="small">Artifact issues</h3><pre>{{ t.artifact_issues|tojson_pretty }}</pre>{% endif %}
+  </details>{% else %}<p class="muted small">No AI tasks for this case or its signatures.</p>{% endfor %}
+</section>
+
+<section class="f-card"><h2><i class="bi bi-beaker" aria-hidden="true"></i>Lab validations ({{ validations|length }})</h2>
+  {% for v in validations %}<details style="margin-top:.4rem"><summary><span class="mono small">{{ v.slug }}</span> v{{ v.version }} · {{ v.engine }} · {{ m.state(v.status) }} · {{ v.corpus_size }} cases{% if v.ms is not none %} · {{ v.ms }} ms{% endif %} · {{ v.created_at|ts }}</summary>
+    {% if v.error %}<p class="small"><b>Error:</b> <span class="mono">{{ v.error }}</span></p>{% endif %}
+    <h3 class="small">Rule sent to the engine ({{ v.engine_image }})</h3><pre style="max-height:20rem;overflow:auto">{{ v.rule_text }}</pre>
+    <h3 class="small">Summary</h3><pre>{{ v.summary|tojson_pretty }}</pre>
+    <h3 class="small">Per request</h3><pre style="max-height:20rem;overflow:auto">{{ v.evidence|tojson_pretty }}</pre>
+  </details>{% else %}<p class="muted small">No lab runs for this case's signatures.</p>{% endfor %}
+</section>
+
+<section class="f-card"><h2><i class="bi bi-journal-text" aria-hidden="true"></i>Audit trail ({{ audit|length }})</h2>
+  {% if audit %}<div class="f-scroll"><table class="f-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>
+  {% for a in audit %}<tr><td class="small">{{ a.at|ts }}</td><td>{{ a.username or a.actor_kind }}</td><td class="mono small">{{ a.action }}</td><td class="mono small">{{ a.detail|tojson }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted small">No audit entries.</p>{% endif %}
+</section>
+{% endblock %}

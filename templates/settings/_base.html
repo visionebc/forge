@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% set active = "settings" %}
+{% block content %}
+<div class="f-settings-layout">
+  {% include "settings/_nav.html" %}
+  <div class="f-settings-main">{% block settings %}{% endblock %}</div>
+</div>
+{% endblock %}

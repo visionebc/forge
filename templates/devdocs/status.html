@@ -1,0 +1,25 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Documentation status{% endblock %}
+{% block crumbs %} › Documentation status{% endblock %}
+{% block doc %}
+<h1>Documentation status &amp; maintenance</h1>
+<table class="f-table" style="max-width:760px"><tbody>
+<tr><th>Last analysis</th><td>{{ analysed_at|ts }} (re-run automatically whenever a tracked file or test log changes; fingerprint <span class="mono">{{ fingerprint }}</span>)</td></tr>
+<tr><th>Codebase commit</th><td class="mono">{{ commit }}</td></tr>
+<tr><th>Documentation version</th><td>FORGE {{ version }}{% if changes.has_snapshot %} · baseline snapshot {{ changes.snapshot_commit }} ({{ changes.snapshot_at|ts }}){% endif %}</td></tr>
+<tr><th>Function analysis</th><td>{{ s.documented }}/{{ s.functions }} current · {{ s.stale }} stale · {{ s.extracted_only }} extracted only</td></tr>
+<tr><th>Test analysis</th><td>{{ s.tests_documented }}/{{ s.tests }}</td></tr>
+<tr><th>Modules without overview</th><td class="mono small">{{ undoc_modules|join(", ") or "none" }}</td></tr>
+<tr><th>Notes for functions that no longer exist</th><td class="mono small">{{ orphans|join(", ") or "none" }}</td></tr>
+</tbody></table>
+<section class="f-card" style="margin-top:1rem"><h2>Changes since the documented baseline</h2>
+{% if not changes.has_snapshot %}<p class="muted">No baseline yet: run <code>forge docs-snapshot</code> after documenting.</p>{% else %}
+<div class="f-grid two">{% for k, l in [["new_functions","New functions"],["modified_functions","Modified functions"],["removed_functions","Removed functions"],["new_endpoints","New endpoints"],["removed_endpoints","Removed endpoints"],["new_files","New files"],["modified_files","Modified files"],["removed_files","Removed files"]] %}
+<div><h3>{{ l }} ({{ changes[k]|length }})</h3>{% for x in changes[k][:40] %}<div class="mono small">{% if "functions" in k and k != "removed_functions" %}{{ d.fnlink(x, x|replace("crates/", "")) }}{% else %}{{ x }}{% endif %}</div>{% else %}<p class="muted small">none</p>{% endfor %}</div>{% endfor %}</div>{% endif %}
+<p class="muted small">Maintenance loop: change code → this page lists what moved and turns affected analyses <span class="badge-f b-warn">stale</span> → update <code>docs/devref/notes/*.json</code> → <code>forge docs-snapshot</code> (records the new baseline and stamps hashes) → commit.</p></section>
+<div class="f-grid two">
+<section class="f-card"><h2>Stale analyses ({{ stale|length }})</h2>{% for r in stale %}<div>{{ d.fnlink(r.id, r.name) }} <span class="small muted">{{ r.file }}:{{ r.line }}</span></div>{% else %}<p class="muted small">none</p>{% endfor %}</section>
+<section class="f-card"><h2>Extracted only — no analysis ({{ missing|length }})</h2>{% for r in missing %}<div>{{ d.fnlink(r.id, r.name) }} <span class="small muted">{{ r.file }}:{{ r.line }}</span></div>{% else %}<p class="muted small">none</p>{% endfor %}</section>
+</div>
+<section class="f-card" id="history"><h2>Documentation changelog (git)</h2>{% for h in history %}<div class="small"><span class="mono">{{ h.sha }}</span> {{ h.date }} — {{ h.subject }}</div>{% else %}<p class="muted small">No git history available on this node.</p>{% endfor %}<p class="small"><a href="/docs/CHANGELOG">Product changelog</a></p></section>
+{% endblock %}

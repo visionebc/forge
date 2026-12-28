@@ -1,0 +1,7 @@
+Copyright (c) 2026 Vision EBC. All rights reserved.
+
+The source is published so that it can be read and audited. No licence to use, copy, modify or
+distribute it is granted by its publication. To ask for one, open an issue
+in https://github.com/visionebc/forge.
+
+Third-party components keep their own licences: see static/vendor/MANIFEST.json and Cargo.lock.

@@ -1,0 +1,64 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "manual" %}
+{% block title %}Manual Lab{% endblock %}
+{% block content %}
+<h1>Manual Lab</h1>
+<p class="muted">AI-assisted manual pentesting inside FORGE. Pick the engagement you are working in; every tool and request stays within its authorised scope, and every step is recorded.</p>
+
+<div class="row-f f-toolbar">
+  <form method="get" action="/manual" class="row-f" data-autosubmit>
+    <label class="f" for="e">Engagement</label>
+    <select class="form-f" id="e" name="e">
+      <option value="">— choose —</option>
+      {% for g in engagements %}<option value="{{ g.id }}" {% if e and e.id == g.id %}selected{% endif %}>{{ g.name }}{% if g.client %} · {{ g.client }}{% endif %}{% if not g.authorised %} (not authorised){% endif %}</option>{% endfor %}
+    </select>
+    <button class="f-sr" tabindex="-1">Select</button>
+  </form>
+  {% if 'engagements.edit' in me.perms %}<div class="f-actions"><a class="btn-f" href="/engagements"><i class="bi bi-folder" aria-hidden="true"></i>Manage engagements</a></div>{% endif %}
+</div>
+
+{% if not e %}
+<div class="f-card"><div class="f-empty">No engagement selected. <a href="/engagements">Create or open one</a> to start.</div></div>
+{% else %}
+{% if not e.authorised %}<div class="flash" role="status"><b>This engagement is not authorised.</b> Testing tools stay disabled until an authorised engagement is selected.</div>{% endif %}
+
+<div class="f-grid two">
+  <div class="f-card">
+    <h2><i class="bi bi-folder" aria-hidden="true"></i> {{ e.name }} {{ m.state(e.status) }}</h2>
+    <p class="muted">{{ e.client or "no client" }} · {{ m.bool(e.authorised, "authorised", "not authorised") }}</p>
+    <p><a href="/engagements/{{ e.id }}">Engagement details →</a></p>
+  </div>
+  <div class="f-card">
+    <h2><i class="bi bi-bullseye" aria-hidden="true"></i> Scope</h2>
+    <div class="f-scroll"><table class="f-table"><thead><tr><th>Type</th><th>Host</th><th>Ports</th></tr></thead><tbody>
+    {% for r in rules %}<tr><td>{% if r.kind == "include" %}<span class="badge-f b-ok">include</span>{% else %}<span class="badge-f b-bad">exclude</span>{% endif %}</td><td class="mono">{{ r.host }}</td><td class="mono">{{ r.ports }}</td></tr>
+    {% else %}<tr><td colspan="3"><div class="f-empty">No scope — nothing can be tested.</div></td></tr>{% endfor %}
+    </tbody></table></div>
+  </div>
+</div>
+
+<div class="f-card">
+  <h2><i class="bi bi-tools" aria-hidden="true"></i> Tools</h2>
+  <p class="muted">Every tool runs only against this engagement's authorised scope, and every request is recorded in one HTTP history.</p>
+  <div class="f-actions">
+    <a class="btn-f" href="/manual/proxy"><i class="bi bi-hdd-network" aria-hidden="true"></i> Proxy</a>
+    <a class="btn-f" href="/manual/repeater"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Repeater</a>
+    <a class="btn-f" href="/manual/fuzzer"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> Fuzzer</a>
+    <a class="btn-f" href="/manual/history"><i class="bi bi-clock-history" aria-hidden="true"></i> HTTP history</a>
+    <a class="btn-f" href="/manual/compare"><i class="bi bi-layout-split" aria-hidden="true"></i> Compare</a>
+    <a class="btn-f" href="/manual/evidence"><i class="bi bi-paperclip" aria-hidden="true"></i> Evidence</a>
+  </div>
+  <p class="muted small">A terminal and a script runner land here next.</p>
+</div>
+
+{{ m.ask_atlas("about this engagement", "Engagement: " ~ e.name ~ " (" ~ (e.client or "no client") ~ "). Authorised: " ~ ("yes" if e.authorised else "no") ~ ".
+Suggest the next manual testing steps I should take within the authorised scope, and what to watch for.", csrf, me) }}
+
+<div class="f-card">
+  <h2><i class="bi bi-clock-history" aria-hidden="true"></i> Recent activity</h2>
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>When</th><th>Action</th><th>By</th></tr></thead><tbody>
+  {% for a in activity %}<tr><td class="small">{{ a.at|ts }}</td><td>{{ a.action }}</td><td>{{ a.username or "—" }}</td></tr>
+  {% else %}<tr><td colspan="3"><div class="f-empty">Nothing yet.</div></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endif %}
+{% endblock %}

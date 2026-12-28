@@ -1,0 +1,3386 @@
+[
+ {
+  "kind": "fgt-ips-web",
+  "product": "fortigate",
+  "plan": [
+   1
+  ],
+  "title": "IPS: web attack (decoded URI, host, headers, body, file)",
+  "mode": "generate",
+  "use": "A CVE with a fixed URL or a constant string in the request.",
+  "objects": [
+   {
+    "collection": "ips/custom",
+    "name": "$N",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID; --name \"$N\"; --protocol tcp; --service HTTP; --flow from_client; --parsed_type HTTP_GET; --pattern \"/cgi-bin/\"; --context uri; --no_case; --pcre \"/\\.\\.[\\x2f\\x5c]/\"; --context uri; )",
+     "severity": "high",
+     "location": "server",
+     "os": "all",
+     "application": "All",
+     "protocol": "HTTP",
+     "action": "block",
+     "status": "enable",
+     "log": "enable",
+     "log-packet": "disable",
+     "comment": "FORGE"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "ips/sensor",
+   "field": "entries",
+   "sub": {
+    "rule": [
+     {
+      "id": "$RID"
+     }
+    ],
+    "status": "enable",
+    "action": "block",
+    "log": "enable"
+   }
+  },
+  "cwe": [
+   20,
+   22,
+   77,
+   78,
+   79,
+   89,
+   94,
+   98,
+   434,
+   502,
+   611,
+   917,
+   918
+  ],
+  "warnings": [
+   "HTTPS content is only seen with deep SSL inspection on the policy.",
+   "The IPS engine does not join a body split across packets: both patterns must arrive in the same packet.",
+   "IPS cannot tell a parameter from a cookie: for a web CVE the FortiGate WAF profile (fgt-waf-signature) is more precise.",
+   "Installing it does not enable it: an IPS sensor used by a firewall policy must contain it (fgt-ips-sensor)."
+  ]
+ },
+ {
+  "kind": "fgt-ips-protocol",
+  "product": "fortigate",
+  "plan": [
+   2
+  ],
+  "title": "IPS: other protocols (DNS, SMTP, IMAP, POP3, FTP, SSH, Telnet, LDAP, RADIUS, SNMP, MSSQL, SMB, DCE RPC, SIP, RTSP, TFTP, DHCP, WebSocket)",
+  "mode": "generate",
+  "use": "A CVE in a mail, DNS, file, directory, voice or remote-access service.",
+  "objects": [
+   {
+    "collection": "ips/custom",
+    "name": "$N",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID; --name \"$N\"; --protocol tcp; --service SMTP; --flow from_client; --pattern \"MAIL FROM\"; --context header; --no_case; --pattern \"|24 7B|\"; --context header; --distance 0; )",
+     "severity": "high",
+     "location": "server",
+     "os": "all",
+     "application": "All",
+     "protocol": "SMTP",
+     "action": "block",
+     "status": "enable",
+     "log": "enable",
+     "log-packet": "disable",
+     "comment": "FORGE"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "ips/sensor",
+   "field": "entries",
+   "sub": {
+    "rule": [
+     {
+      "id": "$RID"
+     }
+    ],
+    "status": "enable",
+    "action": "block",
+    "log": "enable"
+   }
+  },
+  "cwe": [
+   77,
+   78,
+   90,
+   120,
+   121,
+   787
+  ],
+  "warnings": [
+   "Installing it does not enable it: an IPS sensor used by a firewall policy must contain it (fgt-ips-sensor)."
+  ]
+ },
+ {
+  "kind": "fgt-ips-ot",
+  "product": "fortigate",
+  "plan": [
+   3
+  ],
+  "title": "IPS: industrial protocols (Modbus, DNP3, IEC 104, COTP)",
+  "mode": "generate",
+  "use": "Block a dangerous function code (restart, write) towards a controller.",
+  "objects": [
+   {
+    "collection": "ips/custom",
+    "name": "$N",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID; --name \"$N\"; --protocol tcp; --service DNP3; --flow from_client; --dnp3.function_code in {0x0D,0x0E}; )",
+     "severity": "high",
+     "location": "server",
+     "os": "all",
+     "application": "All",
+     "protocol": "DNP3",
+     "action": "block",
+     "status": "enable",
+     "log": "enable",
+     "log-packet": "disable",
+     "comment": "FORGE"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "ips/sensor",
+   "field": "entries",
+   "sub": {
+    "rule": [
+     {
+      "id": "$RID"
+     }
+    ],
+    "status": "enable",
+    "action": "block",
+    "log": "enable"
+   }
+  },
+  "cwe": [
+   306,
+   284
+  ],
+  "warnings": [
+   "Installing it does not enable it: an IPS sensor used by a firewall policy must contain it (fgt-ips-sensor)."
+  ]
+ },
+ {
+  "kind": "fgt-ips-bytes",
+  "product": "fortigate",
+  "plan": [
+   4
+  ],
+  "title": "IPS: text, raw bytes and PCRE, also negated",
+  "mode": "generate",
+  "use": "A binary exploit with constant bytes.",
+  "objects": [
+   {
+    "collection": "ips/custom",
+    "name": "$N",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID; --name \"$N\"; --protocol tcp; --flow from_client; --dst_port 8443; --pattern \"|DE AD BE EF|\"; --within 64,packet; --pattern !\"|0A|\"; --distance 0; --within 80; )",
+     "severity": "high",
+     "location": "server",
+     "os": "all",
+     "application": "All",
+     "protocol": "TCP",
+     "action": "block",
+     "status": "enable",
+     "log": "enable",
+     "log-packet": "disable",
+     "comment": "FORGE"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "ips/sensor",
+   "field": "entries",
+   "sub": {
+    "rule": [
+     {
+      "id": "$RID"
+     }
+    ],
+    "status": "enable",
+    "action": "block",
+    "log": "enable"
+   }
+  },
+  "cwe": [
+   120,
+   121,
+   787,
+   502
+  ],
+  "warnings": [
+   "Installing it does not enable it: an IPS sensor used by a firewall policy must contain it (fgt-ips-sensor)."
+  ]
+ },
+ {
+  "kind": "fgt-ips-binary",
+  "product": "fortigate",
+  "plan": [
+   5
+  ],
+  "title": "IPS: numeric fields inside a binary protocol (byte_test, byte_jump)",
+  "mode": "generate",
+  "use": "Overflow: the length field declares more than the program accepts.",
+  "objects": [
+   {
+    "collection": "ips/custom",
+    "name": "$N",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID; --name \"$N\"; --protocol tcp; --flow from_client; --dst_port 9000; --pattern \"|01 02|\"; --within 2,packet; --byte_test 4,>,4096,0,relative; )",
+     "severity": "high",
+     "location": "server",
+     "os": "all",
+     "application": "All",
+     "protocol": "TCP",
+     "action": "block",
+     "status": "enable",
+     "log": "enable",
+     "log-packet": "disable",
+     "comment": "FORGE"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "ips/sensor",
+   "field": "entries",
+   "sub": {
+    "rule": [
+     {
+      "id": "$RID"
+     }
+    ],
+    "status": "enable",
+    "action": "block",
+    "log": "enable"
+   }
+  },
+  "cwe": [
+   119,
+   120,
+   122,
+   125,
+   131,
+   190,
+   787
+  ],
+  "warnings": [
+   "Installing it does not enable it: an IPS sensor used by a firewall policy must contain it (fgt-ips-sensor)."
+  ]
+ },
+ {
+  "kind": "fgt-ips-size",
+  "product": "fortigate",
+  "plan": [
+   6
+  ],
+  "title": "IPS: sizes (URI, header, body, Content-Length, chunk, host)",
+  "mode": "generate",
+  "use": "Overflow or denial of service through an oversized field.",
+  "objects": [
+   {
+    "collection": "ips/custom",
+    "name": "$N",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID; --name \"$N\"; --protocol tcp; --service HTTP; --flow from_client; --pattern \"/login\"; --context uri; --no_case; --data_size >2048,uri; )",
+     "severity": "high",
+     "location": "server",
+     "os": "all",
+     "application": "All",
+     "protocol": "HTTP",
+     "action": "block",
+     "status": "enable",
+     "log": "enable",
+     "log-packet": "disable",
+     "comment": "FORGE"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "ips/sensor",
+   "field": "entries",
+   "sub": {
+    "rule": [
+     {
+      "id": "$RID"
+     }
+    ],
+    "status": "enable",
+    "action": "block",
+    "log": "enable"
+   }
+  },
+  "cwe": [
+   119,
+   120,
+   121,
+   400,
+   787
+  ],
+  "warnings": [
+   "HTTPS content is only seen with deep SSL inspection on the policy.",
+   "Installing it does not enable it: an IPS sensor used by a firewall policy must contain it (fgt-ips-sensor)."
+  ]
+ },
+ {
+  "kind": "fgt-ips-rate",
+  "product": "fortigate",
+  "plan": [
+   7
+  ],
+  "title": "IPS: rate per time, IP or DNS domain",
+  "mode": "generate",
+  "use": "Brute force, scans and floods against one resource.",
+  "objects": [
+   {
+    "collection": "ips/custom",
+    "name": "$N",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID; --name \"$N\"; --protocol tcp; --service HTTP; --flow from_client; --parsed_type HTTP_POST; --pattern \"/login\"; --context uri; --no_case; --rate 20,60; --track src_ip; )",
+     "severity": "high",
+     "location": "server",
+     "os": "all",
+     "application": "All",
+     "protocol": "HTTP",
+     "action": "block",
+     "status": "enable",
+     "log": "enable",
+     "log-packet": "disable",
+     "comment": "FORGE"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "ips/sensor",
+   "field": "entries",
+   "sub": {
+    "rule": [
+     {
+      "id": "$RID"
+     }
+    ],
+    "status": "enable",
+    "action": "block",
+    "log": "enable"
+   }
+  },
+  "cwe": [
+   307,
+   400,
+   770
+  ],
+  "warnings": [
+   "HTTPS content is only seen with deep SSL inspection on the policy.",
+   "Installing it does not enable it: an IPS sensor used by a firewall policy must contain it (fgt-ips-sensor).",
+   "The FORGE simulator checks the match, not the counter."
+  ]
+ },
+ {
+  "kind": "fgt-ips-session",
+  "product": "fortigate",
+  "plan": [
+   8
+  ],
+  "title": "IPS: multi-step attack (session tags)",
+  "mode": "generate",
+  "use": "Neither step is an attack alone; the sequence is.",
+  "objects": [
+   {
+    "collection": "ips/custom",
+    "name": "$N-1",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID; --name \"$N-1\"; --protocol tcp; --service HTTP; --flow from_client; --pattern \"/setup\"; --context uri; --no_case; --tag set,forge.$RID; --tag quiet; )",
+     "severity": "high",
+     "location": "server",
+     "os": "all",
+     "application": "All",
+     "protocol": "HTTP",
+     "action": "pass",
+     "status": "enable",
+     "log": "enable",
+     "log-packet": "disable",
+     "comment": "FORGE"
+    }
+   },
+   {
+    "collection": "ips/custom",
+    "name": "$N-2",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID2; --name \"$N-2\"; --protocol tcp; --service HTTP; --flow from_client; --parsed_type HTTP_POST; --pattern \"/admin/create\"; --context uri; --no_case; --tag test,forge.$RID; )",
+     "severity": "high",
+     "location": "server",
+     "os": "all",
+     "application": "All",
+     "protocol": "HTTP",
+     "action": "block",
+     "status": "enable",
+     "log": "enable",
+     "log-packet": "disable",
+     "comment": "FORGE"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "ips/sensor",
+   "field": "entries",
+   "sub": {
+    "rule": [
+     {
+      "id": "$RID"
+     },
+     {
+      "id": "$RID2"
+     }
+    ],
+    "status": "enable",
+    "action": "block",
+    "log": "enable"
+   }
+  },
+  "cwe": [
+   287,
+   288,
+   306,
+   352
+  ],
+  "warnings": [
+   "HTTPS content is only seen with deep SSL inspection on the policy.",
+   "Installing it does not enable it: an IPS sensor used by a firewall policy must contain it (fgt-ips-sensor).",
+   "Both steps must travel in the same session."
+  ]
+ },
+ {
+  "kind": "fgt-ips-l4",
+  "product": "fortigate",
+  "plan": [
+   9
+  ],
+  "title": "IPS: IP, TCP, UDP and ICMP headers",
+  "mode": "generate",
+  "use": "Malformed packets and header-level exploits.",
+  "objects": [
+   {
+    "collection": "ips/custom",
+    "name": "$N",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID; --name \"$N\"; --protocol tcp; --flow from_client; --tcp.flags & 0x03 = 0x03; --ip.ttl < 5; )",
+     "severity": "high",
+     "location": "server",
+     "os": "all",
+     "application": "All",
+     "protocol": "TCP",
+     "action": "block",
+     "status": "enable",
+     "log": "enable",
+     "log-packet": "disable",
+     "comment": "FORGE"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "ips/sensor",
+   "field": "entries",
+   "sub": {
+    "rule": [
+     {
+      "id": "$RID"
+     }
+    ],
+    "status": "enable",
+    "action": "block",
+    "log": "enable"
+   }
+  },
+  "cwe": [
+   400,
+   20
+  ],
+  "warnings": [
+   "Installing it does not enable it: an IPS sensor used by a firewall policy must contain it (fgt-ips-sensor)."
+  ]
+ },
+ {
+  "kind": "fgt-ips-file",
+  "product": "fortigate",
+  "plan": [
+   10
+  ],
+  "title": "IPS: real file type, checksum and size",
+  "mode": "generate",
+  "use": "A known malicious file or a file type that must not travel.",
+  "objects": [
+   {
+    "collection": "ips/custom",
+    "name": "$N",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID; --name \"$N\"; --protocol tcp; --service HTTP; --flow from_server; --file_type EXE; --crc32 3174B5C8,20480; )",
+     "severity": "high",
+     "location": "client",
+     "os": "all",
+     "application": "All",
+     "protocol": "HTTP",
+     "action": "block",
+     "status": "enable",
+     "log": "enable",
+     "log-packet": "disable",
+     "comment": "FORGE"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "ips/sensor",
+   "field": "entries",
+   "sub": {
+    "rule": [
+     {
+      "id": "$RID"
+     }
+    ],
+    "status": "enable",
+    "action": "block",
+    "log": "enable"
+   }
+  },
+  "cwe": [
+   434,
+   494,
+   506
+  ],
+  "warnings": [
+   "HTTPS content is only seen with deep SSL inspection on the policy.",
+   "Installing it does not enable it: an IPS sensor used by a firewall policy must contain it (fgt-ips-sensor).",
+   "Compressed files are not opened."
+  ]
+ },
+ {
+  "kind": "fgt-ips-tls",
+  "product": "fortigate",
+  "plan": [
+   11
+  ],
+  "title": "IPS: TLS version, client fingerprint and server name",
+  "mode": "generate",
+  "use": "Works without decrypting: SNI, old TLS versions, known client fingerprints.",
+  "objects": [
+   {
+    "collection": "ips/custom",
+    "name": "$N",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID; --name \"$N\"; --protocol tcp; --service SSL; --flow from_client; --pattern \"malicious.example\"; --context host; --no_case; )",
+     "severity": "high",
+     "location": "server",
+     "os": "all",
+     "application": "All",
+     "protocol": "SSL",
+     "action": "block",
+     "status": "enable",
+     "log": "enable",
+     "log-packet": "disable",
+     "comment": "FORGE"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "ips/sensor",
+   "field": "entries",
+   "sub": {
+    "rule": [
+     {
+      "id": "$RID"
+     }
+    ],
+    "status": "enable",
+    "action": "block",
+    "log": "enable"
+   }
+  },
+  "cwe": [
+   326,
+   327,
+   757
+  ],
+  "warnings": [
+   "Installing it does not enable it: an IPS sensor used by a firewall policy must contain it (fgt-ips-sensor)."
+  ]
+ },
+ {
+  "kind": "fgt-ips-sensor",
+  "product": "fortigate",
+  "plan": [
+   12
+  ],
+  "title": "IPS sensor: action, quarantine, rate, exempt IP, packet capture",
+  "mode": "generate",
+  "use": "Turns signatures on and decides what happens on a match.",
+  "objects": [
+   {
+    "collection": "ips/sensor",
+    "name": "$N",
+    "fields": {
+     "comment": "FORGE",
+     "entries": [
+      {
+       "id": 1,
+       "rule": [
+        {
+         "id": "$RID"
+        }
+       ],
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "log-packet": "enable",
+       "rate-count": 0,
+       "rate-duration": 60,
+       "rate-mode": "continuous",
+       "rate-track": "none",
+       "quarantine": "attacker",
+       "quarantine-expiry": "30m",
+       "quarantine-log": "enable",
+       "exempt-ip": [
+        {
+         "id": 1,
+         "src-ip": "192.0.2.10 255.255.255.255",
+         "dst-ip": "0.0.0.0 0.0.0.0"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "firewall/policy",
+   "field": "ips-sensor",
+   "set": {
+    "utm-status": "enable"
+   }
+  },
+  "warnings": [
+   "Quarantine blocks the source address for everything, not only for this attack: exempt your proxies and scanners."
+  ]
+ },
+ {
+  "kind": "fgt-ips-vendor",
+  "product": "fortigate",
+  "plan": [
+   13
+  ],
+  "title": "IPS: Fortinet's own signature for the CVE (first choice)",
+  "mode": "generate",
+  "use": "Always check this before writing a custom signature.",
+  "objects": [
+   {
+    "collection": "ips/sensor",
+    "name": "$N",
+    "fields": {
+     "comment": "FORGE: Fortinet signatures by CVE",
+     "entries": [
+      {
+       "id": 1,
+       "cve": [
+        {
+         "cve-entry": "$CVE"
+        }
+       ],
+       "status": "enable",
+       "action": "block",
+       "log": "enable"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "firewall/policy",
+   "field": "ips-sensor",
+   "set": {
+    "utm-status": "enable"
+   }
+  },
+  "cwe": [
+   "*"
+  ],
+  "warnings": [
+   "Needs a current FortiGuard IPS database: with no signature for that CVE the entry matches nothing. Check it on the device before writing your own."
+  ]
+ },
+ {
+  "kind": "fgt-ids",
+  "product": "fortigate",
+  "plan": [
+   14
+  ],
+  "title": "IDS: detect without blocking (one-arm sniffer)",
+  "mode": "generate",
+  "use": "Watch a segment, or trial a signature before blocking.",
+  "objects": [
+   {
+    "collection": "ips/sensor",
+    "name": "$N",
+    "fields": {
+     "comment": "FORGE IDS: detect only",
+     "entries": [
+      {
+       "id": 1,
+       "rule": [
+        {
+         "id": "$RID"
+        }
+       ],
+       "status": "enable",
+       "action": "pass",
+       "log": "enable",
+       "log-packet": "enable"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "firewall/sniffer",
+    "name": "$RID",
+    "fields": {
+     "status": "enable",
+     "logtraffic": "utm",
+     "interface": "$INTERFACE",
+     "ips-sensor-status": "enable",
+     "ips-sensor": "$N"
+    }
+   }
+  ],
+  "cwe": [
+   "*"
+  ],
+  "warnings": [
+   "$INTERFACE must be a port in one-arm sniffer mode that receives mirrored traffic."
+  ]
+ },
+ {
+  "kind": "fgt-waf-signature",
+  "product": "fortigate",
+  "plan": [
+   15
+  ],
+  "title": "FortiGate WAF profile: custom signature (13 zones, 511 characters)",
+  "mode": "generate",
+  "use": "A web CVE on a FortiGate: sees arguments, cookies, headers and body apart.",
+  "objects": [
+   {
+    "collection": "waf/profile",
+    "name": "$N",
+    "fields": {
+     "extended-log": "enable",
+     "comment": "FORGE",
+     "signature": {
+      "custom-signature": [
+       {
+        "name": "$N",
+        "status": "enable",
+        "action": "block",
+        "log": "enable",
+        "severity": "high",
+        "direction": "request",
+        "case-sensitivity": "disable",
+        "pattern": "\\.\\./",
+        "target": "arg req-filename req-uri"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "attach": {
+   "collection": "firewall/policy",
+   "field": "waf-profile",
+   "set": {
+    "utm-status": "enable",
+    "inspection-mode": "proxy"
+   }
+  },
+  "cwe": [
+   20,
+   22,
+   77,
+   78,
+   79,
+   89,
+   90,
+   91,
+   94,
+   98,
+   113,
+   434,
+   502,
+   611,
+   643,
+   917,
+   918,
+   943,
+   1336
+  ],
+  "warnings": [
+   "HTTPS content is only seen with deep SSL inspection on the policy.",
+   "The policy must be in proxy inspection mode."
+  ]
+ },
+ {
+  "kind": "fgt-waf-constraint",
+  "product": "fortigate",
+  "plan": [
+   16
+  ],
+  "title": "FortiGate WAF profile: HTTP limits and exceptions",
+  "mode": "generate",
+  "use": "Overflows, request smuggling and oversized requests.",
+  "objects": [
+   {
+    "collection": "waf/profile",
+    "name": "$N",
+    "fields": {
+     "extended-log": "enable",
+     "comment": "FORGE",
+     "constraint": {
+      "header-length": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high",
+       "length": 8192
+      },
+      "content-length": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high",
+       "length": 67108864
+      },
+      "param-length": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high",
+       "length": 8192
+      },
+      "line-length": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high",
+       "length": 1024
+      },
+      "url-param-length": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high",
+       "length": 8192
+      },
+      "version": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high"
+      },
+      "method": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high"
+      },
+      "hostname": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high"
+      },
+      "malformed": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high"
+      },
+      "max-cookie": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high",
+       "max-cookie": 16
+      },
+      "max-header-line": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high",
+       "max-header-line": 32
+      },
+      "max-url-param": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high",
+       "max-url-param": 16
+      },
+      "max-range-segment": {
+       "status": "enable",
+       "action": "block",
+       "log": "enable",
+       "severity": "high",
+       "max-range-segment": 5
+      },
+      "exception": [
+       {
+        "id": 1,
+        "pattern": "/upload",
+        "regex": "disable",
+        "content-length": "enable"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "attach": {
+   "collection": "firewall/policy",
+   "field": "waf-profile",
+   "set": {
+    "utm-status": "enable",
+    "inspection-mode": "proxy"
+   }
+  },
+  "cwe": [
+   119,
+   120,
+   400,
+   444,
+   770
+  ],
+  "warnings": [
+   "HTTPS content is only seen with deep SSL inspection on the policy.",
+   "The policy must be in proxy inspection mode.",
+   "Limits too low break uploads and long forms: measure the application first."
+  ]
+ },
+ {
+  "kind": "fgt-waf-url",
+  "product": "fortigate",
+  "plan": [
+   17
+  ],
+  "title": "FortiGate WAF profile: URL and method",
+  "mode": "generate",
+  "use": "An exposed panel, an endpoint without login or a dangerous method.",
+  "objects": [
+   {
+    "collection": "waf/profile",
+    "name": "$N",
+    "fields": {
+     "extended-log": "enable",
+     "comment": "FORGE",
+     "method": {
+      "status": "enable",
+      "log": "enable",
+      "severity": "high",
+      "default-allowed-methods": "get post head",
+      "method-policy": [
+       {
+        "id": 1,
+        "pattern": "/api/",
+        "regex": "disable",
+        "allowed-methods": "get post put delete"
+       }
+      ]
+     },
+     "url-access": [
+      {
+       "id": 1,
+       "action": "block",
+       "log": "enable",
+       "severity": "high",
+       "access-pattern": [
+        {
+         "id": 1,
+         "pattern": "^/admin/",
+         "regex": "enable",
+         "negate": "disable"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "firewall/policy",
+   "field": "waf-profile",
+   "set": {
+    "utm-status": "enable",
+    "inspection-mode": "proxy"
+   }
+  },
+  "cwe": [
+   284,
+   285,
+   287,
+   288,
+   306,
+   425,
+   552,
+   650,
+   749,
+   862,
+   863
+  ],
+  "warnings": [
+   "HTTPS content is only seen with deep SSL inspection on the policy.",
+   "The policy must be in proxy inspection mode."
+  ]
+ },
+ {
+  "kind": "fgt-app-control",
+  "product": "fortigate",
+  "plan": [
+   18
+  ],
+  "title": "Application control: custom signature",
+  "mode": "generate",
+  "use": "Stop a tool or a client, not an exploit.",
+  "objects": [
+   {
+    "collection": "application/custom",
+    "name": "$N",
+    "fields": {
+     "signature": "F-SBID( --attack_id $RID; --name \"$N\"; --protocol tcp; --service HTTP; --app_cat 25; --flow from_client; --pattern \"ForgeTool/\"; --context header; --no_case; --weight 40; )",
+     "comment": "FORGE"
+    }
+   },
+   {
+    "collection": "application/list",
+    "name": "$N",
+    "fields": {
+     "comment": "FORGE",
+     "entries": [
+      {
+       "id": 1,
+       "application": [
+        {
+         "id": "$RID"
+        }
+       ],
+       "action": "block",
+       "log": "enable"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "firewall/policy",
+   "field": "application-list",
+   "set": {
+    "utm-status": "enable"
+   }
+  },
+  "cwe": [
+   200,
+   506,
+   912
+  ],
+  "warnings": [
+   "HTTPS content is only seen with deep SSL inspection on the policy."
+  ]
+ },
+ {
+  "kind": "fgt-threat-feed",
+  "product": "fortigate",
+  "plan": [
+   19
+  ],
+  "title": "Threat feed published by FORGE (IP, domain, URL, file hash)",
+  "mode": "generate",
+  "use": "Known bad addresses, domains, URLs or files; updates by itself.",
+  "objects": [
+   {
+    "collection": "system/external-resource",
+    "name": "$N",
+    "fields": {
+     "status": "enable",
+     "type": "address",
+     "resource": "$FEED",
+     "refresh-rate": 60,
+     "username": "forge",
+     "password": "$FEEDKEY",
+     "comments": "FORGE"
+    }
+   }
+  ],
+  "cwe": [
+   "*"
+  ],
+  "warnings": [
+   "A feed does nothing until a policy, DNS filter, web filter or antivirus profile uses it.",
+   "The FortiGate must reach FORGE over HTTPS and trust its certificate.",
+   "The list is read with a FORGE API key (read scope): the operator types it when installing, FORGE never packages it."
+  ]
+ },
+ {
+  "kind": "fgt-dns-filter",
+  "product": "fortigate",
+  "plan": [
+   20
+  ],
+  "title": "DNS filter: domains",
+  "mode": "generate",
+  "use": "Command and control, exfiltration or SSRF to a known domain.",
+  "objects": [
+   {
+    "collection": "dnsfilter/domain-filter",
+    "name": "$RID",
+    "fields": {
+     "name": "$N",
+     "entries": [
+      {
+       "id": 1,
+       "domain": "malicious.example",
+       "type": "simple",
+       "action": "block",
+       "status": "enable"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "dnsfilter/profile",
+    "name": "$N",
+    "fields": {
+     "comment": "FORGE",
+     "domain-filter": {
+      "domain-filter-table": "$RID"
+     },
+     "log-all-domain": "enable",
+     "block-action": "block"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "firewall/policy",
+   "field": "dnsfilter-profile",
+   "set": {
+    "utm-status": "enable"
+   }
+  },
+  "cwe": [
+   506,
+   918,
+   200
+  ]
+ },
+ {
+  "kind": "fgt-web-filter",
+  "product": "fortigate",
+  "plan": [
+   20
+  ],
+  "title": "Web filter: URL",
+  "mode": "generate",
+  "use": "Stop the second stage: the download the exploit asks for.",
+  "objects": [
+   {
+    "collection": "webfilter/urlfilter",
+    "name": "$RID",
+    "fields": {
+     "name": "$N",
+     "entries": [
+      {
+       "id": 1,
+       "url": "malicious\\.example/.*\\.sh$",
+       "type": "regex",
+       "action": "block",
+       "status": "enable"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "webfilter/profile",
+    "name": "$N",
+    "fields": {
+     "comment": "FORGE",
+     "web": {
+      "urlfilter-table": "$RID"
+     },
+     "log-all-url": "enable"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "firewall/policy",
+   "field": "webfilter-profile",
+   "set": {
+    "utm-status": "enable"
+   }
+  },
+  "cwe": [
+   494,
+   506,
+   601,
+   918
+  ],
+  "warnings": [
+   "HTTPS content is only seen with deep SSL inspection on the policy."
+  ]
+ },
+ {
+  "kind": "fgt-dlp",
+  "product": "fortigate",
+  "plan": [
+   21
+  ],
+  "title": "DLP: data types, dictionary and sensor",
+  "mode": "generate",
+  "use": "Stop secrets or personal data from leaving.",
+  "objects": [
+   {
+    "collection": "dlp/data-type",
+    "name": "$N",
+    "fields": {
+     "pattern": "AKIA[0-9A-Z]{16}",
+     "comment": "FORGE"
+    }
+   },
+   {
+    "collection": "dlp/dictionary",
+    "name": "$N",
+    "fields": {
+     "match-type": "match-any",
+     "comment": "FORGE",
+     "entries": [
+      {
+       "id": 1,
+       "type": "$N",
+       "pattern": "AKIA",
+       "ignore-case": "disable",
+       "repeat": "disable",
+       "status": "enable"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "dlp/sensor",
+    "name": "$N",
+    "fields": {
+     "match-type": "match-any",
+     "comment": "FORGE",
+     "entries": [
+      {
+       "id": 1,
+       "dictionary": "$N",
+       "count": 1,
+       "status": "enable"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "dlp/profile",
+    "name": "$N",
+    "fields": {
+     "comment": "FORGE",
+     "feature-set": "proxy",
+     "rule": [
+      {
+       "id": 1,
+       "name": "$N",
+       "severity": "high",
+       "type": "message",
+       "proto": "http-get http-post",
+       "filter-by": "sensor",
+       "sensor": [
+        {
+         "name": "$N"
+        }
+       ],
+       "action": "block"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "firewall/policy",
+   "field": "dlp-profile",
+   "set": {
+    "utm-status": "enable",
+    "inspection-mode": "proxy"
+   }
+  },
+  "cwe": [
+   200,
+   209,
+   312,
+   319,
+   359,
+   532
+  ],
+  "warnings": [
+   "HTTPS content is only seen with deep SSL inspection on the policy.",
+   "Data type pattern: up to 255 characters."
+  ]
+ },
+ {
+  "kind": "fgt-file-filter",
+  "product": "fortigate",
+  "plan": [
+   22
+  ],
+  "title": "File filter by real type",
+  "mode": "generate",
+  "use": "Uploads or downloads of a type that should never travel.",
+  "objects": [
+   {
+    "collection": "file-filter/profile",
+    "name": "$N",
+    "fields": {
+     "comment": "FORGE",
+     "feature-set": "proxy",
+     "log": "enable",
+     "scan-archive-contents": "enable",
+     "rules": [
+      {
+       "name": "$N",
+       "protocol": "http ftp smtp",
+       "action": "block",
+       "direction": "incoming",
+       "password-protected": "any",
+       "file-type": [
+        {
+         "name": "exe"
+        },
+        {
+         "name": "elf"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "firewall/policy",
+   "field": "file-filter-profile",
+   "set": {
+    "utm-status": "enable",
+    "inspection-mode": "proxy"
+   }
+  },
+  "cwe": [
+   434,
+   494,
+   506
+  ],
+  "warnings": [
+   "HTTPS content is only seen with deep SSL inspection on the policy."
+  ]
+ },
+ {
+  "kind": "fgt-dos",
+  "product": "fortigate",
+  "plan": [
+   23
+  ],
+  "title": "DoS policy",
+  "mode": "recommend",
+  "use": "Volume attacks: a signature does not stop them.",
+  "cwe": [
+   400,
+   770
+  ],
+  "native": "Policy & Objects › IPv4 DoS Policy: enable tcp_syn_flood, udp_flood, icmp_flood and ip_src_session with thresholds measured on your own traffic."
+ },
+ {
+  "kind": "fgt-virtual-patch",
+  "product": "fortigate",
+  "plan": [
+   23
+  ],
+  "title": "Virtual patching for OT and IoT devices",
+  "mode": "recommend",
+  "use": "Devices that cannot be patched.",
+  "cwe": [
+   "*"
+  ],
+  "native": "Security Profiles › Virtual Patching: needs the OT Security service; Fortinet ships the rules by device model."
+ },
+ {
+  "kind": "fwb-custom-signature",
+  "product": "fortiweb",
+  "plan": [
+   24
+  ],
+  "title": "Custom signature: every zone, numbers, sizes, response code, erase data",
+  "mode": "generate",
+  "use": "One request, any zone, all conditions together.",
+  "objects": [
+   {
+    "collection": "waf/custom-protection-rule",
+    "name": "$N",
+    "fields": {
+     "type": "request",
+     "action": "alert_deny",
+     "severity": "High"
+    },
+    "children": {
+     "meet-condition": [
+      {
+       "operator": "RE",
+       "request-target": "REQUEST_FILENAME",
+       "expression": "^/api/import",
+       "case-sensitive": "disable"
+      },
+      {
+       "operator": "GT",
+       "request-target": "HEADER_LENGTH",
+       "threshold": 2048
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/custom-protection-group",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "type-list": [
+      {
+       "custom-protection-rule": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/signature",
+   "field": "custom-protection-group",
+   "merge": "type-list"
+  },
+  "cwe": [
+   20,
+   22,
+   77,
+   78,
+   79,
+   89,
+   90,
+   91,
+   94,
+   98,
+   113,
+   119,
+   120,
+   200,
+   209,
+   400,
+   434,
+   502,
+   611,
+   643,
+   917,
+   918,
+   943,
+   1336
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses.",
+   "Measured on 7.6.8 and 8.0.8: a condition on the URL or headers and one on the body only match together when both arrive in the same packet. Join them with a custom policy (fwb-custom-rule) instead."
+  ]
+ },
+ {
+  "kind": "fwb-custom-rule",
+  "product": "fortiweb",
+  "plan": [
+   25
+  ],
+  "title": "Custom policy: signature + URL, header, parameter, method, country, IP, time, user, frequency",
+  "mode": "generate",
+  "use": "The most precise control: a named parameter or header, a negated match, a frequency or a source, joined across packets.",
+  "objects": [
+   {
+    "collection": "waf/custom-access.rule",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High",
+     "block-period": 600
+    },
+    "children": {
+     "url-filter": [
+      {
+       "request-file": "^/login",
+       "reverse-match": "no"
+      }
+     ],
+     "method": [
+      {
+       "method-type": "predefined",
+       "predefined-method-set": "POST",
+       "method-reverse-match": "disable"
+      }
+     ],
+     "parameter": [
+      {
+       "name-type": "plain",
+       "name": "user",
+       "value-check": "enable",
+       "value": "['\\x22;]",
+       "location-check": "enable",
+       "location": "HTTP-body",
+       "parameter-rev-match": "disable"
+      }
+     ],
+     "occurrence": [
+      {
+       "occurrence-num": 5,
+       "within": 60,
+       "traced-by": "Source-IP",
+       "percentage-flag": "disable"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/custom-access.policy",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "rule": [
+      {
+       "rule-name": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "custom-access-policy",
+   "merge": "rule"
+  },
+  "cwe": [
+   20,
+   22,
+   77,
+   78,
+   79,
+   89,
+   94,
+   284,
+   287,
+   288,
+   306,
+   307,
+   352,
+   425,
+   434,
+   502,
+   639,
+   770,
+   799,
+   862,
+   863,
+   918
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses."
+  ]
+ },
+ {
+  "kind": "fwb-http-constraints",
+  "product": "fortiweb",
+  "plan": [
+   26
+  ],
+  "title": "HTTP protocol limits (57 checks) and exceptions",
+  "mode": "generate",
+  "use": "Overflows, request smuggling, null bytes and oversized requests.",
+  "objects": [
+   {
+    "collection": "waf/http-constraints-exceptions",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "http_constraints-exception-list": [
+      {
+       "request-type": "plain",
+       "request-file": "/upload",
+       "host-status": "disable",
+       "max-http-content-length": "enable"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/http-protocol-parameter-restriction",
+    "name": "$N",
+    "fields": {
+     "max-http-header-length": 8192,
+     "max-http-header-length-check": "enable",
+     "max-http-header-length-action": "alert_deny",
+     "max-http-header-length-severity": "High",
+     "max-http-header-name-length": 128,
+     "max-http-header-name-length-check": "enable",
+     "max-http-header-name-length-action": "alert_deny",
+     "max-http-header-name-length-severity": "High",
+     "max-http-header-value-length": 4096,
+     "max-http-header-value-length-check": "enable",
+     "max-http-header-value-length-action": "alert_deny",
+     "max-http-header-value-length-severity": "High",
+     "max-http-content-length": 1024,
+     "max-http-content-length-check": "enable",
+     "max-http-content-length-action": "alert_deny",
+     "max-http-content-length-severity": "High",
+     "max-url-parameter": 64,
+     "max-url-parameter-check": "enable",
+     "max-url-parameter-action": "alert_deny",
+     "max-url-parameter-severity": "High",
+     "max-url-parameter-length": 8192,
+     "max-url-parameter-length-check": "enable",
+     "max-url-parameter-length-action": "alert_deny",
+     "max-url-parameter-length-severity": "High",
+     "max-url-param-value-len": 4096,
+     "max-url-param-value-len-check": "enable",
+     "max-url-param-value-len-action": "alert_deny",
+     "max-url-param-value-len-severity": "High",
+     "max-cookie-in-request": 32,
+     "max-cookie-in-request-check": "enable",
+     "max-cookie-in-request-action": "alert_deny",
+     "max-cookie-in-request-severity": "High",
+     "max-header-line-request": 64,
+     "max-header-line-request-check": "enable",
+     "max-header-line-request-action": "alert_deny",
+     "max-header-line-request-severity": "High",
+     "max-http-request-filename-length": 2048,
+     "max-http-request-filename-length-check": "enable",
+     "max-http-request-filename-length-action": "alert_deny",
+     "max-http-request-filename-length-severity": "High",
+     "number-of-ranges-in-range-header": 5,
+     "number-of-ranges-in-range-header-check": "enable",
+     "number-of-ranges-in-range-header-action": "alert_deny",
+     "number-of-ranges-in-range-header-severity": "High",
+     "null-byte-in-url-check": "enable",
+     "null-byte-in-url-action": "alert_deny",
+     "null-byte-in-url-severity": "High",
+     "illegal-byte-in-url-check": "enable",
+     "illegal-byte-in-url-action": "alert_deny",
+     "illegal-byte-in-url-severity": "High",
+     "malformed-url-check": "enable",
+     "malformed-url-action": "alert_deny",
+     "malformed-url-severity": "High",
+     "cl-te-coexist-check": "enable",
+     "cl-te-coexist-action": "alert_deny",
+     "cl-te-coexist-severity": "High",
+     "inconsistent-cl-check": "enable",
+     "inconsistent-cl-action": "alert_deny",
+     "inconsistent-cl-severity": "High",
+     "redundant-header-check": "enable",
+     "redundant-header-action": "alert_deny",
+     "redundant-header-severity": "High",
+     "missing-host-check": "enable",
+     "missing-host-action": "alert_deny",
+     "missing-host-severity": "High",
+     "exception_name": "$N"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "http-protocol-parameter-restriction"
+  },
+  "cwe": [
+   119,
+   120,
+   158,
+   400,
+   444,
+   770,
+   787
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses.",
+   "One set of limits per profile: if the profile already has one, change that one.",
+   "max-http-content-length and max-http-body-length are in KB. FortiWeb inspects the first 64 KB of a body: for larger limits use max-http-content-length.",
+   "Limits too low break uploads and long forms: measure the application first."
+  ]
+ },
+ {
+  "kind": "fwb-param-validation",
+  "product": "fortiweb",
+  "plan": [
+   27
+  ],
+  "title": "Parameter validation and custom data types",
+  "mode": "generate",
+  "use": "Positive model: say what the vulnerable parameter may contain and every variant of the attack fails.",
+  "objects": [
+   {
+    "collection": "server-policy/pattern.custom-data-type",
+    "name": "$N",
+    "fields": {
+     "expression": "^[0-9]{1,10}$"
+    }
+   },
+   {
+    "collection": "waf/input-rule",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High",
+     "host-status": "disable",
+     "request-type": "plain",
+     "request-file": "/item",
+     "block-unknown-parameters": "disable"
+    },
+    "children": {
+     "rule-list": [
+      {
+       "argument-name-type": "plain",
+       "argument-name": "id",
+       "type-checked": "enable",
+       "argument-type": "custom-data-type",
+       "custom-data-type": "$N",
+       "max-length": 10,
+       "is-essential": "no",
+       "location": "url"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/parameter-validation-rule",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "input-rule-list": [
+      {
+       "input-rule": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "parameter-validation-rule",
+   "merge": "input-rule-list"
+  },
+  "cwe": [
+   20,
+   22,
+   77,
+   78,
+   79,
+   89,
+   90,
+   94,
+   98,
+   120,
+   190,
+   639,
+   643,
+   917,
+   918,
+   943,
+   1284
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses."
+  ]
+ },
+ {
+  "kind": "fwb-url-access",
+  "product": "fortiweb",
+  "plan": [
+   28
+  ],
+  "title": "URL access: allow, deny or restrict by origin",
+  "mode": "generate",
+  "use": "An exposed panel, backup file or endpoint without login.",
+  "objects": [
+   {
+    "collection": "waf/url-access.url-access-rule",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High",
+     "host-status": "disable"
+    },
+    "children": {
+     "match-condition": [
+      {
+       "type": "regex-expression",
+       "reg-exp": "^/admin/",
+       "reverse-match": "no",
+       "sip-address-check": "disable"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/url-access.url-access-policy",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "rule": [
+      {
+       "url-access-rule-name": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "url-access-policy",
+   "merge": "rule"
+  },
+  "cwe": [
+   284,
+   285,
+   287,
+   288,
+   306,
+   425,
+   538,
+   548,
+   552,
+   749,
+   862,
+   863
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses."
+  ]
+ },
+ {
+  "kind": "fwb-allow-method",
+  "product": "fortiweb",
+  "plan": [
+   28
+  ],
+  "title": "Allowed HTTP methods",
+  "mode": "generate",
+  "use": "PUT, DELETE, TRACE or CONNECT that the application does not use.",
+  "objects": [
+   {
+    "collection": "waf/allow-method-exceptions",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "allow-method-exception-list": [
+      {
+       "request-type": "plain",
+       "request-file": "/api/",
+       "host-status": "disable",
+       "allow-request": "get post put delete"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/allow-method-policy",
+    "name": "$N",
+    "fields": {
+     "allow-method": "get post head",
+     "severity": "High",
+     "allow-method-exception": "$N"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "allow-method-policy"
+  },
+  "cwe": [
+   434,
+   650,
+   749
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses.",
+   "One policy per profile.",
+   "Write the methods your application uses: the benign baseline has the PUT, DELETE and OPTIONS of a REST API, and the validation fails while the policy refuses them."
+  ]
+ },
+ {
+  "kind": "fwb-url-rewrite",
+  "product": "fortiweb",
+  "plan": [
+   29
+  ],
+  "title": "URL rewriting: 403, remove or change headers",
+  "mode": "generate",
+  "use": "Remove the header the exploit needs instead of blocking the client.",
+  "objects": [
+   {
+    "collection": "waf/url-rewrite.url-rewrite-rule",
+    "name": "$N",
+    "fields": {
+     "action": "http-header-rewrite",
+     "host-status": "disable",
+     "url-status": "disable",
+     "referer-status": "disable"
+    },
+    "children": {
+     "match-condition": [
+      {
+       "object": "http-url",
+       "reg-exp": "^/",
+       "reverse-match": "no",
+       "protocol-filter": "disable"
+      }
+     ],
+     "header-removal": [
+      {
+       "header-name": "X-Original-URL"
+      },
+      {
+       "header-name": "X-Rewrite-URL"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/url-rewrite.url-rewrite-policy",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "rule": [
+      {
+       "url-rewrite-rule-name": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "url-rewrite-policy",
+   "merge": "rule"
+  },
+  "cwe": [
+   200,
+   287,
+   290,
+   441,
+   444,
+   601,
+   644
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses."
+  ]
+ },
+ {
+  "kind": "fwb-file-security",
+  "product": "fortiweb",
+  "plan": [
+   30
+  ],
+  "title": "File security: custom file type by content",
+  "mode": "generate",
+  "use": "An upload that lies about its extension.",
+  "objects": [
+   {
+    "collection": "waf/file-upload-custom-file-type",
+    "name": "$N",
+    "fields": {
+     "file-extension": "php"
+    },
+    "children": {
+     "file-content-match-rule": [
+      {
+       "offset-from": "beginning",
+       "offset": 0,
+       "operation": "regex",
+       "data-type": "string",
+       "data-value": "\\x3c\\?php",
+       "concatenate-type": "AND"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/file-upload-restriction-rule",
+    "name": "$N",
+    "fields": {
+     "type": "Block",
+     "host-status": "disable",
+     "request-type": "regular",
+     "request-file": "^/upload",
+     "file-size-limit": 0
+    },
+    "children": {
+     "custom-file-types": [
+      {
+       "file-type": "$N"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/file-upload-restriction-policy",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High"
+    },
+    "children": {
+     "rule": [
+      {
+       "file-upload-restriction-rule": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "file-upload-policy",
+   "merge": "rule"
+  },
+  "cwe": [
+   434,
+   646
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses."
+  ]
+ },
+ {
+  "kind": "fwb-file-list",
+  "product": "fortiweb",
+  "plan": [
+   31
+  ],
+  "title": "File list by MD5 or SHA-256",
+  "mode": "generate",
+  "use": "A known malicious file.",
+  "objects": [
+   {
+    "collection": "waf/file-upload-restriction-rule",
+    "name": "$N",
+    "fields": {
+     "type": "Block",
+     "host-status": "disable",
+     "request-type": "regular",
+     "request-file": "^/",
+     "file-size-limit": 0
+    }
+   },
+   {
+    "collection": "waf/file-upload-restriction-policy",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High"
+    },
+    "children": {
+     "rule": [
+      {
+       "file-upload-restriction-rule": "$N"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/file-list",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High"
+    },
+    "children": {
+     "members": [
+      {
+       "filename": "eicar.com",
+       "type": "block-file",
+       "hash-type": "sha256",
+       "hash-value": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+       "comment": "EICAR test file"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "file-list-policy",
+   "merge": "members",
+   "set": {
+    "file-upload-policy": "$N"
+   }
+  },
+  "cwe": [
+   434,
+   506
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses.",
+   "It only works next to a File Security policy: this control brings one that forbids no file type. SATOM keeps the one the profile already has."
+  ],
+  "since": "8.0"
+ },
+ {
+  "kind": "fwb-dlp",
+  "product": "fortiweb",
+  "plan": [
+   32
+  ],
+  "title": "DLP: patterns, dictionaries and sensors",
+  "mode": "generate",
+  "use": "A leak in the response: keys, cards, personal data.",
+  "objects": [
+   {
+    "collection": "waf/dlp.dictionary",
+    "name": "$N",
+    "fields": {
+     "match-type": "any",
+     "comment": "FORGE"
+    },
+    "children": {
+     "entries": [
+      {
+       "type": "regex",
+       "pattern": "AKIA[0-9A-Z]{16}",
+       "status": "enable",
+       "case-sensitive": "enable",
+       "repeat": "disable"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/dlp.sensor",
+    "name": "$N",
+    "fields": {
+     "match-type": "any"
+    },
+    "children": {
+     "entries": [
+      {
+       "dictionary": "$N",
+       "count": 1,
+       "status": "enable"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/dlp.rule",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High",
+     "direction": "response",
+     "type": "http-payload",
+     "host-status": "disable",
+     "url-type": "regular",
+     "url": "^/",
+     "sensor": "$N"
+    }
+   },
+   {
+    "collection": "waf/dlp.policy",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "dlp-rules": [
+      {
+       "rule": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "dlp-policy",
+   "merge": "dlp-rules"
+  },
+  "cwe": [
+   200,
+   209,
+   312,
+   359,
+   532,
+   538
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses."
+  ]
+ },
+ {
+  "kind": "fwb-json",
+  "product": "fortiweb",
+  "plan": [
+   33
+  ],
+  "title": "JSON limits and schema",
+  "mode": "generate",
+  "use": "JSON bodies that overflow, nest or carry extra keys.",
+  "objects": [
+   {
+    "collection": "waf/json-validation.rule",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High",
+     "host-status": "disable",
+     "request-type": "regular",
+     "request-file": "^/api/",
+     "json-limits": "enable",
+     "json-data-size": 1024,
+     "key-size": 64,
+     "key-number": 256,
+     "value-size": 128,
+     "value-number": 256,
+     "value-number-in-array": 256,
+     "object-depth": 32
+    }
+   },
+   {
+    "collection": "waf/json-validation.policy",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "input-rule-list": [
+      {
+       "input-rule": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "json-validation-policy",
+   "merge": "input-rule-list"
+  },
+  "cwe": [
+   20,
+   400,
+   502,
+   674,
+   770,
+   915,
+   943,
+   1321
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses.",
+   "object-depth counts nested objects, not nested arrays."
+  ]
+ },
+ {
+  "kind": "fwb-xml",
+  "product": "fortiweb",
+  "plan": [
+   33
+  ],
+  "title": "XML: entities, DTD and limits",
+  "mode": "generate",
+  "use": "XXE and entity expansion: stops the class, not one payload.",
+  "objects": [
+   {
+    "collection": "waf/xml-validation.rule",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High",
+     "host-status": "disable",
+     "request-type": "regular",
+     "request-file": "^/",
+     "data-format": "xml",
+     "xml-attributes-check": "enable",
+     "external-entity-check": "enable",
+     "expansion-entity-check": "enable",
+     "x-include-check": "enable",
+     "schema-location-check": "disable"
+    }
+   },
+   {
+    "collection": "waf/xml-validation.policy",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "input-rule-list": [
+      {
+       "input-rule": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "xml-validation-policy",
+   "merge": "input-rule-list"
+  },
+  "cwe": [
+   91,
+   611,
+   643,
+   776,
+   827
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses."
+  ]
+ },
+ {
+  "kind": "fwb-graphql",
+  "product": "fortiweb",
+  "plan": [
+   33
+  ],
+  "title": "GraphQL: introspection, depth and batches",
+  "mode": "generate",
+  "use": "Schema discovery, deep queries and alias brute force.",
+  "objects": [
+   {
+    "collection": "waf/graphql-validation.rule",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High",
+     "host-status": "disable",
+     "request-type": "plain",
+     "request-url": "/graphql",
+     "enable-introspection": "disable",
+     "enable-fragment": "enable",
+     "object-depth": 10,
+     "field-number": 100,
+     "alias-batch-query": "enable",
+     "alias-batch-query-number": 5,
+     "array-batch-query": "enable",
+     "array-batch-query-number": 5
+    }
+   },
+   {
+    "collection": "waf/graphql-validation.policy",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "graphql-rule-list": [
+      {
+       "graphql-rule": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "graphql-validation-policy",
+   "merge": "graphql-rule-list"
+  },
+  "cwe": [
+   200,
+   307,
+   400,
+   770
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses."
+  ]
+ },
+ {
+  "kind": "fwb-openapi",
+  "product": "fortiweb",
+  "plan": [
+   33
+  ],
+  "title": "OpenAPI: only what the contract allows",
+  "mode": "config",
+  "use": "An API with a published contract.",
+  "objects": [
+   {
+    "collection": "waf/openapi-validation-policy",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High"
+    },
+    "children": {
+     "schema-file": [
+      {
+       "openapi-file": "$OPENAPI"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "openapi-validation-policy"
+  },
+  "cwe": [
+   20,
+   89,
+   285,
+   639,
+   915
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses.",
+   "$OPENAPI is the name of a contract file already uploaded to the FortiWeb."
+  ]
+ },
+ {
+  "kind": "fwb-websocket",
+  "product": "fortiweb",
+  "plan": [
+   34
+  ],
+  "title": "WebSocket: origin, size, extensions",
+  "mode": "generate",
+  "use": "Cross-site WebSocket hijacking and oversized frames.",
+  "objects": [
+   {
+    "collection": "waf/websocket-security.rule",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "host-status": "disable",
+     "url-type": "plain",
+     "url": "/ws",
+     "block-websocket-traffic": "disable",
+     "max-frame-size": 64,
+     "max-message-size": 1024,
+     "block-extensions": "disable",
+     "allow-plain-text": "enable",
+     "allow-binary-text": "disable",
+     "enable-attack-signatures": "enable"
+    },
+    "children": {
+     "allowed-origin-list": [
+      {
+       "origin": "https://app.example.com"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/websocket-security.policy",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "rule-list": [
+      {
+       "rule": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "websocket-security-policy",
+   "merge": "rule-list"
+  },
+  "cwe": [
+   79,
+   89,
+   346,
+   400,
+   1385
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses."
+  ]
+ },
+ {
+  "kind": "fwb-grpc",
+  "product": "fortiweb",
+  "plan": [
+   34
+  ],
+  "title": "gRPC: size and rate",
+  "mode": "config",
+  "use": "A gRPC method that must be limited.",
+  "objects": [
+   {
+    "collection": "waf/grpc-security.rule",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High",
+     "host-status": "disable",
+     "url": "/pkg.Service/Method",
+     "size-limit": 1024,
+     "rate-limit": 100,
+     "idl-file": "$IDL"
+    }
+   },
+   {
+    "collection": "waf/grpc-security.policy",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "rule-list": [
+      {
+       "rule": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "grpc-policy",
+   "merge": "rule-list"
+  },
+  "cwe": [
+   89,
+   400,
+   770
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses.",
+   "$IDL is the name of a .proto file already uploaded to the FortiWeb (8.0.6 b0116 refuses every upload)."
+  ]
+ },
+ {
+  "kind": "fwb-extended-signature",
+  "product": "fortiweb",
+  "plan": [
+   35
+  ],
+  "title": "Attack signatures inside JSON, XML, GraphQL, gRPC and MCP",
+  "mode": "generate",
+  "use": "An injection that travels inside an API body. Measured on 8.0.8: with Standard Protection alone, an SQL injection inside JSON, XML, GraphQL or MCP passes; with this it is blocked.",
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "signature-extended-detection",
+   "set": {
+    "signature-extended-detection": "XML JSON GraphQL GRPC MCP"
+   }
+  },
+  "cwe": [
+   77,
+   78,
+   79,
+   89,
+   94
+  ],
+  "warnings": [
+   "It is a setting of the web protection profile, not an object: SATOM adds these formats to the profile you choose.",
+   "It uses the signature policy of that profile: without one (Known Attacks › Signatures) it inspects nothing."
+  ],
+  "since": "8.0"
+ },
+ {
+  "kind": "fwb-mcp",
+  "product": "fortiweb",
+  "plan": [
+   36
+  ],
+  "title": "MCP security: schema validation, tool poisoning, size",
+  "mode": "generate",
+  "use": "A server of tools for AI agents.",
+  "objects": [
+   {
+    "collection": "waf/mcp-security.rule",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High",
+     "host-status": "disable",
+     "url-type": "plain",
+     "url": "/mcp",
+     "size-limit": 1024
+    }
+   },
+   {
+    "collection": "waf/mcp-security.policy",
+    "name": "$N",
+    "fields": {
+     "json-schema-validation": "enable",
+     "poisoning-attack-scan": "enable"
+    },
+    "children": {
+     "rule-list": [
+      {
+       "rule": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "mcp-security-policy",
+   "merge": "rule-list"
+  },
+  "cwe": [
+   77,
+   94,
+   1427
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses.",
+   "Measured on 8.0.8 with a server that answers MCP and gives a session: it blocks a message over the size limit and one that breaks the MCP schema; what is not JSON passes. Without an MCP answer behind it, it inspects nothing."
+  ],
+  "since": "8.0"
+ },
+ {
+  "kind": "fwb-padding-oracle",
+  "product": "fortiweb",
+  "plan": [
+   37
+  ],
+  "title": "Padding oracle",
+  "mode": "generate",
+  "use": "Encrypted tokens tested byte by byte.",
+  "objects": [
+   {
+    "collection": "waf/padding-oracle",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High"
+    },
+    "children": {
+     "protected-url-list": [
+      {
+       "host-status": "disable",
+       "url-type": "plain",
+       "protected-url": "/token",
+       "target": "parameter cookie"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "padding-oracle",
+   "merge": "protected-url-list"
+  },
+  "cwe": [
+   203,
+   209,
+   327,
+   347,
+   649
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses.",
+   "Measured on 7.6.8 and 8.0.8: it blocks a client that sends the last cipher block again behind a different one, and lets different tokens pass. After some 60 different tokens from one client it no longer blocked that client."
+  ]
+ },
+ {
+  "kind": "fwb-bot-deception",
+  "product": "fortiweb",
+  "plan": [
+   38
+  ],
+  "title": "Bot deception: hidden link",
+  "mode": "generate",
+  "use": "Scanners that follow every link.",
+  "objects": [
+   {
+    "collection": "waf/bot-deception",
+    "name": "$N",
+    "fields": {
+     "action": "alert_deny",
+     "severity": "High",
+     "deception-url": "/forge-trap"
+    },
+    "children": {
+     "url-list": [
+      {
+       "host-status": "disable",
+       "type": "simple-string",
+       "url": "/index.html"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "waf/bot-mitigate-policy",
+    "name": "$N",
+    "fields": {
+     "bot-deception": "$N"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "bot-mitigate-policy"
+  },
+  "cwe": [
+   200,
+   799
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses.",
+   "One bot policy per profile."
+  ]
+ },
+ {
+  "kind": "fwb-threshold",
+  "product": "fortiweb",
+  "plan": [
+   38
+  ],
+  "title": "Crawler, scanner, slow attack and brute force thresholds",
+  "mode": "generate",
+  "use": "Password guessing and tools that insist.",
+  "objects": [
+   {
+    "collection": "waf/threshold-based-detection.policy",
+    "name": "$N",
+    "fields": {
+     "brute-login-detection": "enable",
+     "brute-login-request-file": "/login",
+     "brute-login-occurrence-num": 20,
+     "brute-login-within": 60,
+     "brute-login-action": "block-period",
+     "brute-login-block-period": 600,
+     "brute-login-severity": "High",
+     "crawler-detection": "enable",
+     "crawler-occurrence-num": 30,
+     "crawler-within": 60,
+     "crawler-action": "block-period",
+     "crawler-block-period": 600,
+     "crawler-severity": "High",
+     "scanner-detection": "enable",
+     "slow-attack-detection": "enable"
+    }
+   },
+   {
+    "collection": "waf/bot-mitigate-policy",
+    "name": "$N",
+    "fields": {
+     "threshold-based-detection": "$N"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "waf/web-protection-profile.inline-protection",
+   "field": "bot-mitigate-policy"
+  },
+  "cwe": [
+   307,
+   400,
+   521,
+   770,
+   799
+  ],
+  "warnings": [
+   "Installing it does not enable it: it must be bound to the web protection profile that the server policy uses.",
+   "One bot policy per profile.",
+   "Measured on 7.6.8 and 8.0.8: the crawler counter (answers 403 and 404) blocks the client for the period. With the action deny, only one request of every N is refused.",
+   "The brute-force login counter did not trip in the lab with 50 logins in a row. For a login use the frequency of a custom policy (fwb-custom-rule), which did block."
+  ]
+ },
+ {
+  "kind": "fwb-script",
+  "product": "fortiweb",
+  "plan": [
+   39
+  ],
+  "title": "Script (last resort)",
+  "mode": "config",
+  "use": "Logic no other control can express.",
+  "objects": [
+   {
+    "collection": "server-policy/scripting",
+    "name": "$N",
+    "fields": {
+     "scripting-name": "$N"
+    },
+    "text": "when HTTP_REQUEST {\n  local h = HTTP:header(\"X-Forge-Test\")\n  if h and h[1] then\n    HTTP:reply{status = 403, body = \"blocked\"}\n  end\n}\n"
+   }
+  ],
+  "attach": {
+   "collection": "server-policy/policy",
+   "field": "scripting-list",
+   "set": {
+    "scripting": "enable"
+   }
+  },
+  "cwe": [
+   "*"
+  ],
+  "warnings": [
+   "Runs on every request of the server policy: measure its cost.",
+   "Use it only when no other control can express the condition."
+  ]
+ },
+ {
+  "kind": "fwb-sig-exception",
+  "product": "fortiweb",
+  "plan": [
+   40
+  ],
+  "title": "Exception for a false positive",
+  "mode": "config",
+  "use": "A Fortinet signature that blocks legitimate traffic.",
+  "objects": [
+   {
+    "collection": "waf/signature",
+    "name": "$SIGPOLICY",
+    "fields": {},
+    "children": {
+     "filter_list": [
+      {
+       "signature_id": "$SIGID",
+       "match-target": "URI",
+       "operator": "STRING_MATCH",
+       "value": "/search",
+       "concatenate-type": "AND"
+      }
+     ]
+    }
+   }
+  ],
+  "warnings": [
+   "Scope it to one URL or parameter; never disable the whole signature."
+  ]
+ },
+ {
+  "kind": "fwb-syntax",
+  "product": "fortiweb",
+  "plan": [
+   41
+  ],
+  "title": "SQL and XSS syntax detection",
+  "mode": "recommend",
+  "use": "Injection without a constant pattern.",
+  "cwe": [
+   79,
+   89
+  ],
+  "native": "Web Protection › Known Attacks › Syntax Based Detection, bound in the profile."
+ },
+ {
+  "kind": "fwb-webshell",
+  "product": "fortiweb",
+  "plan": [
+   41
+  ],
+  "title": "Web shell detection",
+  "mode": "recommend",
+  "use": "Uploads of a remote console.",
+  "cwe": [
+   434,
+   506
+  ],
+  "native": "Web Protection › Input Validation › Web Shell Detection."
+ },
+ {
+  "kind": "fwb-bot",
+  "product": "fortiweb",
+  "plan": [
+   41
+  ],
+  "title": "Known and advanced bots",
+  "mode": "recommend",
+  "use": "Automated traffic.",
+  "cwe": [
+   799
+  ],
+  "native": "Bot Mitigation › Known Bots; Advanced Bot Protection needs its licence."
+ },
+ {
+  "kind": "fwb-dos",
+  "product": "fortiweb",
+  "plan": [
+   41
+  ],
+  "title": "Layer 7 DoS",
+  "mode": "recommend",
+  "use": "Volume.",
+  "cwe": [
+   400,
+   770
+  ],
+  "native": "DoS Protection: HTTP access limit, TCP flood and real browser enforcement."
+ },
+ {
+  "kind": "fwb-ip-reputation",
+  "product": "fortiweb",
+  "plan": [
+   41
+  ],
+  "title": "IP reputation and geography",
+  "mode": "recommend",
+  "use": "Known bad sources.",
+  "cwe": [
+   200,
+   506
+  ],
+  "native": "IP Protection › IP Reputation (needs the FortiGuard licence) and Geo IP."
+ },
+ {
+  "kind": "fwb-threat-score",
+  "product": "fortiweb",
+  "plan": [
+   41
+  ],
+  "title": "Threat score profile",
+  "mode": "recommend",
+  "use": "Attackers who stay below every single limit.",
+  "native": "Web Protection › Threat Scoring: adds up weak signals of one client."
+ },
+ {
+  "kind": "adc-url-protection",
+  "product": "fortiadc",
+  "plan": [
+   42
+  ],
+  "title": "URL and extension protection by pattern",
+  "mode": "generate",
+  "use": "An exposed path or a file extension that must not be served.",
+  "objects": [
+   {
+    "collection": "security/waf.url-protection",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "url-access-rule": [
+      {
+       "url-pattern": "/admin/",
+       "action": "deny",
+       "severity": "high"
+      }
+     ],
+     "file-extension-rule": [
+      {
+       "file-extension-pattern": ".*\\.(bak|sql|old)$",
+       "action": "deny",
+       "severity": "high"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "security/waf.profile",
+   "field": "url-protection",
+   "merge": "url-access-rule"
+  },
+  "cwe": [
+   22,
+   284,
+   287,
+   288,
+   306,
+   425,
+   538,
+   552,
+   862
+  ],
+  "warnings": [
+   "FortiADC has no custom signatures: this blocks by URL, parameter, size or content."
+  ]
+ },
+ {
+  "kind": "adc-param-validation",
+  "product": "fortiadc",
+  "plan": [
+   43
+  ],
+  "title": "Parameter validation",
+  "mode": "generate",
+  "use": "Say what the vulnerable parameter may contain.",
+  "objects": [
+   {
+    "collection": "security/waf.parameter-validation-rule",
+    "name": "$N",
+    "fields": {
+     "host-status": "disable",
+     "request-url": "/item",
+     "action": "deny",
+     "severity": "high"
+    },
+    "children": {
+     "parameter_validation_rule_element": [
+      {
+       "name-type": "string",
+       "name": "id",
+       "max-length": 10,
+       "is-type-check": "enable",
+       "argument-type": "argument-expression",
+       "argument-expression": "^[0-9]{1,10}$"
+      }
+     ]
+    }
+   },
+   {
+    "collection": "security/waf.input-validation-policy",
+    "name": "$N",
+    "fields": {},
+    "children": {
+     "parameter-validation-rule-list": [
+      {
+       "rule": "$N"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "security/waf.profile",
+   "field": "input-validation-policy",
+   "merge": "parameter-validation-rule-list"
+  },
+  "cwe": [
+   20,
+   22,
+   77,
+   78,
+   79,
+   89,
+   94,
+   98,
+   120,
+   190,
+   639,
+   918
+  ],
+  "warnings": [
+   "FortiADC has no custom signatures: this blocks by URL, parameter, size or content."
+  ]
+ },
+ {
+  "kind": "adc-http-constraint",
+  "product": "fortiadc",
+  "plan": [
+   44
+  ],
+  "title": "HTTP limits, methods and response codes",
+  "mode": "generate",
+  "use": "Overflows, smuggling and methods not in use.",
+  "objects": [
+   {
+    "collection": "security/waf.http-protocol-constraint",
+    "name": "$N",
+    "fields": {
+     "illegal-host-name-check": "enable",
+     "illegal-host-name-check-action": "deny",
+     "illegal-host-name-check-severity": "high",
+     "illegal-http-version-check": "enable",
+     "illegal-http-version-check-action": "deny",
+     "illegal-http-version-check-severity": "high",
+     "max-uri-length": 2048,
+     "max-uri-length-action": "deny",
+     "max-uri-length-severity": "high",
+     "max-request-header-length": 8192,
+     "max-request-header-length-action": "deny",
+     "max-request-header-length-severity": "high",
+     "max-cookie-number-in-request": 16,
+     "max-cookie-number-in-request-action": "deny",
+     "max-cookie-number-in-request-severity": "high"
+    },
+    "children": {
+     "request-method-rule": [
+      {
+       "method": "TRACE",
+       "action": "deny",
+       "severity": "high"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "security/waf.profile",
+   "field": "http-protocol-constraint"
+  },
+  "cwe": [
+   119,
+   120,
+   400,
+   444,
+   650,
+   770,
+   787
+  ],
+  "warnings": [
+   "FortiADC has no custom signatures: this blocks by URL, parameter, size or content.",
+   "One set of limits per profile."
+  ]
+ },
+ {
+  "kind": "adc-dlp",
+  "product": "fortiadc",
+  "plan": [
+   45
+  ],
+  "title": "Sensitive data and DLP",
+  "mode": "generate",
+  "use": "A leak in the response.",
+  "objects": [
+   {
+    "collection": "security/waf.sensitive-data-type",
+    "name": "$N",
+    "fields": {
+     "regex": "AKIA[0-9A-Z]{16}",
+     "description": "FORGE"
+    }
+   },
+   {
+    "collection": "security/waf.data-leak-prevention",
+    "name": "$N",
+    "fields": {
+     "status": "enable",
+     "masking": "disable",
+     "action": "deny",
+     "severity": "high"
+    },
+    "children": {
+     "rule": [
+      {
+       "type": "sdt",
+       "sensitive-data-type": "$N",
+       "threshold": 1,
+       "request-uri-pattern": "/"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "security/waf.profile",
+   "field": "data-leak-prevention",
+   "merge": "rule"
+  },
+  "cwe": [
+   200,
+   209,
+   312,
+   359,
+   532
+  ],
+  "warnings": [
+   "FortiADC has no custom signatures: this blocks by URL, parameter, size or content."
+  ]
+ },
+ {
+  "kind": "adc-json",
+  "product": "fortiadc",
+  "plan": [
+   46
+  ],
+  "title": "JSON validation",
+  "mode": "generate",
+  "use": "JSON bodies.",
+  "objects": [
+   {
+    "collection": "security/waf.json-validation-detection",
+    "name": "$N",
+    "fields": {
+     "action": "deny",
+     "severity": "high",
+     "format-checks": "enable",
+     "limit-checks": "enable",
+     "limit-max-array-value-num": 256,
+     "limit-max-depth-num": 16,
+     "limit-max-object-num": 64,
+     "limit-max-string-len": 128,
+     "sql-injection-checks": "enable",
+     "xss-checks": "enable",
+     "schema-checks": "disable"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "security/waf.profile",
+   "field": "json-validation"
+  },
+  "cwe": [
+   20,
+   79,
+   89,
+   400,
+   502,
+   674,
+   943
+  ],
+  "warnings": [
+   "FortiADC has no custom signatures: this blocks by URL, parameter, size or content.",
+   "One JSON rule per profile."
+  ]
+ },
+ {
+  "kind": "adc-xml",
+  "product": "fortiadc",
+  "plan": [
+   46
+  ],
+  "title": "XML validation",
+  "mode": "generate",
+  "use": "XML bodies.",
+  "objects": [
+   {
+    "collection": "security/waf.xml-validation-detection",
+    "name": "$N",
+    "fields": {
+     "action": "deny",
+     "severity": "high",
+     "format-checks": "enable",
+     "limit-checks": "enable",
+     "limit-max-attr-num": 16,
+     "limit-max-elem-depth-num": 16,
+     "sql-injection-checks": "enable",
+     "xss-checks": "enable",
+     "schema-checks": "disable",
+     "soap-format-checks": "disable",
+     "wsdl-checks": "disable"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "security/waf.profile",
+   "field": "xml-validation"
+  },
+  "cwe": [
+   91,
+   611,
+   643,
+   776
+  ],
+  "warnings": [
+   "FortiADC has no custom signatures: this blocks by URL, parameter, size or content.",
+   "One XML rule per profile."
+  ]
+ },
+ {
+  "kind": "adc-openapi",
+  "product": "fortiadc",
+  "plan": [
+   46
+  ],
+  "title": "OpenAPI validation",
+  "mode": "config",
+  "use": "An API with a published contract.",
+  "objects": [
+   {
+    "collection": "security/waf.openapi-validation-detection",
+    "name": "$N",
+    "fields": {
+     "action": "deny",
+     "severity": "high",
+     "format-checks": "enable",
+     "schema-checks": "enable",
+     "openapi-schema-id": "$OPENAPI"
+    }
+   }
+  ],
+  "attach": {
+   "collection": "security/waf.profile",
+   "field": "openapi-validation"
+  },
+  "cwe": [
+   20,
+   285,
+   639,
+   915
+  ],
+  "warnings": [
+   "FortiADC has no custom signatures: this blocks by URL, parameter, size or content.",
+   "$OPENAPI is the name of a contract file already uploaded to the FortiADC."
+  ]
+ },
+ {
+  "kind": "adc-content-rewrite",
+  "product": "fortiadc",
+  "plan": [
+   47
+  ],
+  "title": "Content rewriting: 403 by URL, host, referer or source",
+  "mode": "generate",
+  "use": "Block a URL without a WAF licence.",
+  "objects": [
+   {
+    "collection": "load-balance/content-rewriting",
+    "name": "$N",
+    "fields": {
+     "action-type": "request",
+     "action": "send-403-forbidden",
+     "comments": "FORGE"
+    },
+    "children": {
+     "match-condition": [
+      {
+       "object": "http-request-url",
+       "type": "regular-expression",
+       "content": "^/admin/",
+       "reverse": "disable",
+       "ignore-case": "enable"
+      }
+     ]
+    }
+   }
+  ],
+  "attach": {
+   "collection": "load-balance/virtual-server",
+   "field": "content-rewriting-list",
+   "set": {
+    "content-rewriting": "enable"
+   }
+  },
+  "cwe": [
+   22,
+   284,
+   287,
+   306,
+   425,
+   552,
+   862
+  ],
+  "warnings": [
+   "FortiADC has no custom signatures: this blocks by URL, parameter, size or content.",
+   "The virtual server must be layer 7 with content rewriting on."
+  ]
+ },
+ {
+  "kind": "adc-script",
+  "product": "fortiadc",
+  "plan": [
+   47
+  ],
+  "title": "HTTP script (last resort)",
+  "mode": "config",
+  "use": "Logic no other control can express.",
+  "objects": [
+   {
+    "collection": "system/scripting",
+    "name": "$N",
+    "fields": {},
+    "text": "when HTTP_REQUEST {\n  h = HTTP:header_get_value(\"X-Forge-Test\")\n  if h then\n    HTTP:respond{code = 403}\n  end\n}\n"
+   }
+  ],
+  "attach": {
+   "collection": "load-balance/virtual-server",
+   "field": "scripting-list",
+   "set": {
+    "scripting-flag": "enable"
+   }
+  },
+  "cwe": [
+   "*"
+  ],
+  "warnings": [
+   "Runs on every request of the virtual server: measure its cost."
+  ]
+ }
+]

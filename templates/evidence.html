@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "evidence" %}
+{% block title %}Evidence{% endblock %}
+{% block content %}
+<h1>Evidence</h1>
+<p class="muted">Artifacts kept verbatim with a sha256, so a finding can be traced to exactly what was observed. Originals are never edited — a sanitized copy is a new row. Save flows from <a href="/manual/history">HTTP history</a>, or add a note below.</p>
+
+<form method="get" action="/manual/evidence" class="row-f" data-autosubmit>
+  <div><label class="f" for="e">Engagement</label>
+    <select class="form-f" name="e" id="e"><option value="">all</option>{% for g in engagements %}<option value="{{ g.id }}" {% if e == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></div>
+</form>
+
+<details class="f-card">
+  <summary><i class="bi bi-journal-plus" aria-hidden="true"></i> Add a note</summary>
+  <form method="post" action="/manual/evidence" class="f-col">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="f-grid two">
+      <div><label class="f" for="n_label">Label</label><input class="form-f" name="label" id="n_label" maxlength="200" placeholder="e.g. reproduction step 3"></div>
+      <div><label class="f" for="n_eng">Engagement</label>
+        <select class="form-f" name="engagement_id" id="n_eng"><option value="">none</option>{% for g in engagements %}<option value="{{ g.id }}" {% if e == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></div>
+    </div>
+    <label class="f" for="n_body">Text</label><textarea class="form-f mono" name="body" id="n_body" rows="6" spellcheck="false"></textarea>
+    <div class="f-actions"><button class="btn-f primary"><i class="bi bi-save" aria-hidden="true"></i> Save note</button></div>
+  </form>
+</details>
+
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>When</th><th>Kind</th><th>Label</th><th>Engagement</th><th>Case</th><th>Size</th><th>sha256</th></tr></thead><tbody>
+{% for r in rows %}<tr>
+  <td class="small">{{ r.created_at|ts }}</td>
+  <td>{% if r.sanitized_of %}<span class="badge-f b-ok"><i class="bi bi-eraser" aria-hidden="true"></i>sanitized</span>{% else %}<span class="badge-f b-neutral">{{ r.kind|replace("_"," ") }}</span>{% endif %}</td>
+  <td><a href="/manual/evidence/{{ r.id }}">{{ r.label or "(untitled)" }}</a></td>
+  <td class="small">{{ r.engagement or "—" }}</td>
+  <td class="small">{{ r.case_title or "—" }}</td>
+  <td class="small">{{ r.bytes }}</td>
+  <td class="mono small">{{ r.sha256[:12] }}</td></tr>
+{% else %}<tr><td colspan="7"><div class="f-empty">No evidence yet.</div></td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

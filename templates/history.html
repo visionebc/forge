@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "history" %}
+{% block title %}HTTP history{% endblock %}
+{% block content %}
+<h1>HTTP history</h1>
+<p class="muted">Every request captured by the proxy (browser, ZAP, Burp, Repeater and Fuzzer) — one history for all tools. Out-of-scope requests are kept too, marked blocked.</p>
+<form method="get" action="/manual/history" role="search" data-autosubmit>
+<button class="f-sr" tabindex="-1">Filter</button>
+<p class="muted small">{{ rows|length }} flow{{ "" if rows|length == 1 else "s" }} (latest 500)</p>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>When</th><th>Tool</th><th>Method</th><th>Host</th><th>Path</th><th>Status</th><th>Size</th><th>ms</th><th>Scope</th></tr>
+<tr class="f-colf">
+  <th></th><th></th><th>{{ m.coltext("f_method", "method", q.f_method) }}</th><th>{{ m.coltext("f_host", "host", q.f_host) }}</th><th></th>
+  <th>{{ m.coltext("f_status", "status", q.f_status) }}</th><th></th><th></th>
+  <th>{{ m.colsel("f_scope", "scope", [["in","in scope"],["out","out of scope"],["blocked","blocked"]], q.f_scope) }}</th></tr></thead><tbody>
+{% for r in rows %}<tr>
+  <td class="small">{{ r.at|ts }}</td><td class="small">{{ r.tool }}</td><td class="mono">{{ r.method }}</td>
+  <td class="mono small"><a href="/manual/flow/{{ r.id }}">{{ r.host }}:{{ r.port }}</a></td>
+  <td class="mono small">{{ r.path }}</td>
+  <td>{% if r.status %}{{ r.status }}{% else %}<span class="muted">—</span>{% endif %}</td>
+  <td class="small">{{ r.resp_len if r.resp_len is not none else "—" }}</td><td class="small">{{ r.duration_ms if r.duration_ms is not none else "—" }}</td>
+  <td>{% if r.blocked %}<span class="badge-f b-bad"><i class="bi bi-slash-circle" aria-hidden="true"></i>blocked</span>{% elif r.in_scope %}<span class="badge-f b-ok">in</span>{% else %}<span class="badge-f b-warn">out</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="9"><div class="f-empty">No flows captured yet. Start the <a href="/manual/proxy">proxy</a> and browse an in-scope target.</div></td></tr>{% endfor %}
+</tbody></table></div>
+</form>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Types{% endblock %}
+{% block crumbs %} › Types{% endblock %}
+{% block doc %}
+<h1>Type reference (structs, enums, traits, aliases)</h1>
+<p class="muted">Rust has no classes: data lives in structs/enums and behaviour in <code>impl</code> blocks (methods listed per type).</p>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Type</th><th>Kind</th><th>Module</th><th>Location</th><th>Doc</th><th>Fields / variants</th><th>Methods</th></tr></thead><tbody>
+{% for t in rows %}<tr><td class="mono">{{ t.name }}</td><td class="small">{{ t.visibility }} {{ t.kind }}</td><td class="small">{{ t.module }}</td><td>{{ d.src(t.file, t.line) }}</td><td class="small">{{ t.doc }}</td>
+<td class="small">{% if t.fields %}<details><summary>{{ t.fields|length }}</summary><pre class="small">{{ t.fields|join("\n") }}</pre></details>{% endif %}</td>
+<td class="small">{% for mid in t.methods %}{{ d.fnlink(mid, mid|replace(t.file ~ "::", "")) }}{{ ", " if not loop.last }}{% endfor %}</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

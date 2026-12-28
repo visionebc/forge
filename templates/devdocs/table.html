@@ -1,0 +1,25 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}{{ t }} · table{% endblock %}
+{% block crumbs %} › <a href="/docs/dev/tables">Tables</a> › {{ t }}{% endblock %}
+{% block doc %}
+<h1 class="mono" style="font-size:1.25rem">{{ t }}</h1>
+<p class="muted">{{ rows }} row(s) now · migrations: {{ migrations|join(", ") or "—" }}</p>
+<section class="f-card f-scroll"><h2>Columns</h2><table class="f-table"><thead><tr><th>#</th><th>Column</th><th>Type</th><th>Null</th><th>Default</th><th>Key</th></tr></thead><tbody>
+{% for c in cols %}<tr><td>{{ c.ordinal_position }}</td><td class="mono">{{ c.column_name }}</td><td class="small">{{ c.data_type }}</td><td>{{ c.is_nullable }}</td><td class="mono small">{{ c.column_default or "" }}</td><td>{% if c.pk %}<span class="badge-f b-brand">PK</span>{% endif %}{% if c.fk %}<span class="badge-f b-info">FK</span>{% endif %}</td></tr>{% endfor %}</tbody></table></section>
+<div class="f-grid two">
+<section class="f-card"><h2>Relationships</h2>
+  {% for f in fks %}<div class="small mono">{{ f.column }} → <a href="/docs/dev/table?name={{ f.ref_table }}">{{ f.ref_table }}</a>.{{ f.ref_column }}</div>{% endfor %}
+  {% for f in refs_in %}<div class="small mono"><a href="/docs/dev/table?name={{ f.table }}">{{ f.table }}</a>.{{ f.column }} → {{ f.ref_column }}</div>{% endfor %}
+  {% if not fks and not refs_in %}<p class="muted small">No foreign keys.</p>{% endif %}
+</section>
+<section class="f-card"><h2>Constraints &amp; indexes</h2>
+  {% for c in checks %}<div class="small"><span class="badge-f b-neutral">{{ "unique" if c.kind == "u" else "check" }}</span> <span class="mono">{{ c.def }}</span></div>{% endfor %}
+  {% for i in idx %}<div class="small mono">{{ i.def }}</div>{% endfor %}
+</section>
+</div>
+<div class="f-grid two">
+<section class="f-card"><h2>Functions modifying it</h2>{% for r in writers %}<div>{{ d.fnlink(r.id, r.name) }} <span class="small muted">{{ r.module }}</span></div>{% else %}<p class="muted small">None found.</p>{% endfor %}</section>
+<section class="f-card"><h2>Functions reading it</h2>{% for r in readers %}<div>{{ d.fnlink(r.id, r.name) }} <span class="small muted">{{ r.module }}</span></div>{% else %}<p class="muted small">None found.</p>{% endfor %}</section>
+</div>
+<section class="f-card"><h2>SQL statements ({{ stmts|length }})</h2>{% for s in stmts %}<details><summary class="small"><span class="badge-f b-info">{{ s.op }}</span> {{ d.fnlink(s.fn, s.name) }}</summary><pre class="small">{{ s.sql }}</pre></details>{% endfor %}</section>
+{% endblock %}

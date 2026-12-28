@@ -1,0 +1,10 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Function call graph{% endblock %}
+{% block crumbs %} › Function call graph{% endblock %}
+{% block doc %}
+<h1>Function call graph</h1>
+<p class="muted">Entry points (HTTP handlers, CLI, public functions without in-crate callers) and how much of the code each one reaches. Pick one to draw its execution chain (diagram C, depth 4). Every function page also shows its own callers → callees graph.</p>
+{% if graph %}<section class="f-card"><h2>Execution chain from {{ from_name }}</h2><p class="small">{{ d.fnlink(from, "open function page") }}</p><pre class="mermaid">{{ graph }}</pre></section>{% endif %}
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Entry point</th><th>Kind</th><th>File</th><th>Reachable functions</th><th>Endpoints</th><th></th></tr></thead><tbody>
+{% for e in entries|sort(attribute="reach", reverse=true) %}<tr><td>{{ d.fnlink(e.id, e.name) }}</td><td class="small">{{ e.kind }}</td><td class="mono small">{{ e.file }}</td><td>{{ e.reach }}</td><td class="mono small">{{ e.endpoints|join(", ") }}</td><td><a class="btn-f" href="/docs/dev/callgraph?from={{ e.id|urlencode }}">Draw</a></td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

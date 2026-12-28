@@ -1,0 +1,34 @@
+{% extends "settings/_base.html" %}
+{% block title %}Backup · Settings{% endblock %}
+{% block settings %}
+<h1>Backup</h1>
+<p class="muted">One encrypted file with everything needed to rebuild this FORGE: the database dump, the instance secret key (it decrypts every stored secret), and the configuration (two keys stay out on purpose: the software-update signing key, root-only, of which you keep an offline copy; and the package-signing key, so that a stolen backup cannot sign packages. After a restore, create a new one in <a href="/settings/signing">Package signing keys</a> and pin it in SATOM). It is encrypted <b>inside FORGE</b> with your passphrase (Argon2id + XChaCha20-Poly1305) before it leaves, so SATOM and the backup server only ever hold ciphertext.</p>
+<div class="f-grid two">
+<form class="f-card" method="post" action="/settings/backup/passphrase"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2><i class="bi bi-lock" aria-hidden="true"></i> 1 · Passphrase {% if has_pass %}<span class="badge-f b-ok">set</span>{% else %}<span class="badge-f b-warn">not set</span>{% endif %}</h2>
+  <p class="small muted">At least {{ min }} characters. Keep it in your password vault, outside FORGE: a backup cannot be opened without it. Changing it affects new backups only.</p>
+  <label class="f" for="bp">Passphrase</label><input class="form-f" id="bp" name="passphrase" type="password" minlength="{{ min }}" autocomplete="new-password" required>
+  <label class="f" for="bc">Confirm</label><input class="form-f" id="bc" name="confirm" type="password" minlength="{{ min }}" autocomplete="new-password" required>
+  <div class="f-actions f-push"><button class="btn-f primary" type="submit">{{ "Change" if has_pass else "Set" }} passphrase</button></div>
+</form>
+<form class="f-card f-col" method="post" action="/settings/backup/satom"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2><i class="bi bi-hdd-network" aria-hidden="true"></i> 2 · Backed up by SATOM {% if satom_enabled %}<span class="badge-f b-ok">allowed</span>{% else %}<span class="badge-f b-warn">off</span>{% endif %}</h2>
+  <p class="small">When this FORGE is connected to SATOM, SATOM backs it up automatically: it pulls the encrypted file with the key it already holds for FORGE packages and stores it on <b>its backup server</b> (folder <span class="mono">system/forge/</span>). Both sides must agree: allow it here, and turn on the schedule in SATOM › Settings › Source of Truth &amp; Backup › <b>Connected products — FORGE</b>. SATOM controls when it runs and how many copies it keeps.</p>
+  <label class="f" for="bsu">Service account SATOM uses</label>
+  <select class="form-f" id="bsu" name="user_id">
+    <option value="">—</option>
+    {% for s in services %}<option value="{{ s.id }}" {% if s.id == satom_user or (not satom_user and services|length == 1) %}selected{% endif %}>{{ s.username }} ({{ s.live_keys }} live key{% if s.live_keys != 1 %}s{% endif %})</option>{% endfor %}
+  </select>
+  <label class="f-check"><input type="checkbox" name="enabled" {% if satom_enabled %}checked{% endif %} {% if not has_pass %}disabled{% endif %}><span>Allow SATOM to back up this server</span></label>
+  {% if not has_pass %}<p class="small"><b>Set the passphrase first (card 1)</b>: this switch stays greyed out until then.</p>{% endif %}
+  <p class="small muted">Endpoint <span class="mono">GET /api/v1/system/backup</span>. Other write-scoped keys with <span class="mono">system.backup</span> (operator scripts): {% if keys %}{% for k in keys %}<span class="mono">{{ k.name }}</span> ({{ k.username }}){% if not loop.last %}, {% endif %}{% endfor %}{% else %}none{% endif %}.</p>
+  <div class="f-actions f-push"><button class="btn-f primary" type="submit">Save</button></div>
+</form>
+</div>
+<section class="f-card">
+  <h2><i class="bi bi-archive" aria-hidden="true"></i> Last backup</h2>
+  {% if last %}<p>{{ last.at|ts }} UTC · <span class="mono">{{ last.name }}</span> · {{ last.bytes }} bytes · via <b>{{ last.via }}</b> ({{ last.by }})<br><span class="small muted mono">sha256 {{ last.sha256 }}</span></p>{% else %}<p class="muted">None yet.</p>{% endif %}
+  <form method="post" action="/settings/backup/download" class="f-actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f" type="submit" {% if not has_pass %}disabled{% endif %}><i class="bi bi-download" aria-hidden="true"></i>Create and download now</button></form>
+  <p class="small muted" style="margin-top:.6rem">Restore on a fresh install: <span class="mono">FORGE_BACKUP_PASSPHRASE=… forge backup-decrypt &lt;file&gt;.tar.gz.enc forge-backup.tar.gz</span>, then <span class="mono">scripts/restore.sh forge-backup.tar.gz</span>.</p>
+</section>
+{% endblock %}

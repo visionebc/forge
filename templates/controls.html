@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% set active = "controls" %}
+{% block title %}Device controls{% endblock %}
+{% block content %}
+<h1>Device controls</h1>
+<p class="muted">What a FortiGate, FortiWeb or FortiADC can do about a vulnerability besides a signature. FORGE writes the objects, checks them against the configuration schema of each version, and SATOM installs them.{% if cve %} The draft will reference <b class="mono">{{ cve }}</b>.{% endif %}</p>
+<div class="tabs-f"><a href="/controls{% if cve %}?cve={{ cve }}{% endif %}" class="{{ 'active' if not product }}">All</a>{% for v in versions %}<a href="/controls?product={{ v.product }}{% if cve %}&amp;cve={{ cve }}{% endif %}" class="{{ 'active' if product == v.product }}">{{ v.product }}</a>{% endfor %}</div>
+<p class="small muted">Captured schemas: {% for v in versions %}{{ v.product }} {{ v.versions|join(", ") }}{% if not loop.last %} · {% endif %}{% endfor %}. A lab FortiWeb also tests the traffic; FortiGate and FortiADC are checked by schema only.</p>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Control</th><th>For</th><th>When to use it</th><th>Objects</th><th></th></tr></thead><tbody>
+{% for k in rows %}<tr><td><b>{{ k.title }}</b><div class="mono small muted">{{ k.kind }}</div>{% if k.since %}<span class="badge-f b-neutral">from {{ k.since }}</span>{% endif %}</td><td>{{ k.product }}</td>
+  <td class="small">{{ k.use }}{% if k.native %}<div class="muted">{{ k.native }}</div>{% endif %}{% for w in k.warnings %}<div class="muted">⚠ {{ w }}</div>{% endfor %}</td>
+  <td class="mono small">{{ k.collections|join("\n") }}</td>
+  <td>{% if k.mode == "recommend" %}<span class="badge-f b-neutral">turn it on in the device</span>{% elif 'signatures.edit' in me.perms %}<a class="btn-f" href="/signatures/new?kind={{ k.kind }}{% if cve %}&amp;cve={{ cve }}{% endif %}">Create draft</a>{% endif %}{% if k.mode == "config" %}<div class="small muted">needs data of the device</div>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

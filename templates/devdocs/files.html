@@ -1,0 +1,14 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Project structure & files{% endblock %}
+{% block crumbs %} › Source file inventory{% endblock %}
+{% block doc %}
+<h1>Project structure &amp; source file inventory</h1>
+<p class="muted">{{ rows|length }} of {{ total }} maintained files. Click a path to open it with line numbers.</p>
+<details class="f-card"><summary>Exclusion criteria (not documented as source)</summary><table class="f-table small"><tbody>{% for e in exclusions %}<tr><td class="mono">{{ e[0] }}</td><td>{{ e[1] }}</td></tr>{% endfor %}</tbody></table></details>
+<form class="row-f f-card" method="get"><div style="flex:3 1 220px"><label class="f" for="q">Filter path / purpose</label><input class="form-f" id="q" name="q" value="{{ q.q }}"></div>
+  <div><label class="f" for="la">Language</label><select class="form-f" id="la" name="lang"><option value="">all</option>{% for l in langs %}<option {% if q.lang == l %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div style="flex:0 0 auto"><button class="btn-f primary">Filter</button></div></form>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Path</th><th>Type</th><th>Language</th><th>Module</th><th>Lines</th><th>Purpose</th><th>Functions / types</th><th>Depends on</th><th>Documentation</th><th>Tests</th></tr></thead><tbody>
+{% for f in rows %}<tr><td>{{ d.src(f.path) }}</td><td class="small">{{ f.kind }}</td><td class="small">{{ f.language }}</td><td class="small">{% if f.language == "Rust" %}<a href="/docs/dev/module?name={{ f.module|urlencode }}">{{ f.module }}</a>{% else %}{{ f.module }}{% endif %}</td><td>{{ f.lines }}</td><td class="small">{{ f.purpose }}</td>
+<td class="small">{{ f.functions|length }} / {{ f.types|length }}</td><td class="small mono">{{ f.deps|join(", ") }}</td><td class="small">{{ f.doc_status }}</td><td class="small">{{ f.test_status }}</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

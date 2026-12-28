@@ -1,0 +1,8 @@
+.git
+target
+dist
+**/ruvector.db
+**/.env
+**/secrets
+**/tls
+**/images.tar*

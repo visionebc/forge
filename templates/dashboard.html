@@ -1,0 +1,58 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "dash" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Executive dashboard</h1>
+<p class="muted">Every number below is computed live from FORGE's database. Definitions: hover the label or see <a href="/docs/FORGE_DASHBOARD_METRICS">metric definitions</a>.</p>
+
+<div class="f-grid k" style="margin:1rem 0">
+  <div class="f-kpi"><div class="l" title="rows in cves">CVEs tracked</div><div class="v">{{ c.cves }}</div><div class="d">{{ c.kev }} in CISA KEV · {{ c.nvd }} enriched from NVD</div></div>
+  <div class="f-kpi"><div class="l" title="KEV entries with dateAdded in the last 7 days">New KEV (7 days)</div><div class="v">{{ c.new_7d }}</div><div class="d">from the KEV catalogue</div></div>
+  <div class="f-kpi"><div class="l">Open research cases</div><div class="v">{{ c.cases_open }}</div><div class="d">status ≠ closed</div></div>
+  <div class="f-kpi"><div class="l">Signatures</div><div class="v">{{ c.signatures }}</div><div class="d">{{ c.pending }} pending approval</div></div>
+  <div class="f-kpi"><div class="l" title="validation_runs by status">Validation runs</div><div class="v">{{ c.runs_passed }}<span class="muted small"> passed</span></div><div class="d">{{ c.runs_failed }} failed · {{ c.runs_error }} errored</div></div>
+  <div class="f-kpi"><div class="l">Signed packages</div><div class="v">{{ c.packages }}</div><div class="d">{{ c.revoked }} revoked</div></div>
+  <div class="f-kpi"><div class="l">AI proposals awaiting review</div><div class="v"><a href="/ai/review">{{ c.ai_review }}</a></div><div class="d"><a href="/ai/review">open the review queue</a> · {{ c.ai_running }} queued/running</div></div>
+  <div class="f-kpi"><div class="l" title="capability profiles measured on a lab device">Measured firmware profiles</div><div class="v">{{ c.profiles_measured }}</div><div class="d">{{ c.devices }} devices from integrations</div></div>
+  <div class="f-kpi"><div class="l">Coverage verified by test</div><div class="v">{{ c.coverage_verified }}</div><div class="d">see Coverage</div></div>
+  <div class="f-kpi"><div class="l">Jobs</div><div class="v">{{ c.jobs_active }}<span class="muted small"> active</span></div><div class="d">{{ c.jobs_failed }} failed in 24 h</div></div>
+</div>
+
+<div class="f-grid two">
+  <section class="f-card" aria-labelledby="h-mit"><h2 id="h-mit">CVEs by mitigation applicability</h2>
+    <p class="muted small">Heuristic triage (CWE + keywords) unless a human overrode it. Never a verdict.</p>
+    {% set mx = by_class[0].n if by_class else 1 %}
+    {% for r in by_class %}<div class="bar"><span>{{ r.k|replace("_"," ") }}</span><span class="t" role="img" aria-label="{{ r.n }} CVEs"><span style="width:{{ (r.n * 100 / mx)|round }}%"></span></span><span class="n">{{ r.n }}</span></div>{% else %}<div class="f-empty">No CVEs yet — run a KEV sync on the CVE page.</div>{% endfor %}
+  </section>
+  <section class="f-card" aria-labelledby="h-sig"><h2 id="h-sig">Signatures by lifecycle state</h2>
+    {% set mx2 = by_state[0].n if by_state else 1 %}
+    {% for r in by_state %}<div class="bar"><span>{{ m.state(r.k) }}</span><span class="t" role="img" aria-label="{{ r.n }} signatures"><span style="width:{{ (r.n * 100 / mx2)|round }}%"></span></span><span class="n">{{ r.n }}</span></div>{% else %}<div class="f-empty">No signatures yet.</div>{% endfor %}
+  </section>
+  <section class="f-card f-span2" aria-labelledby="h-top"><h2 id="h-top">Highest-EPSS known-exploited CVEs</h2>
+    {% if top %}<div class="f-scroll"><table class="f-table"><thead><tr><th>CVE</th><th>Vendor / product</th><th>EPSS</th><th>CVSS</th><th>Applicability</th></tr></thead><tbody>
+    {% for r in top %}<tr><td><a href="/cves/{{ r.id }}" class="mono">{{ r.id }}</a></td><td>{{ r.vendor }} {{ r.product }}</td><td>{{ r.epss|pct if r.epss is not none else "—" }}</td><td>{{ r.cvss_score if r.cvss_score is not none else "—" }}</td><td>{{ m.mclass(r.mitigation_class) }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<div class="f-empty">No KEV data yet.</div>{% endif %}
+  </section>
+  <section class="f-card" aria-labelledby="h-fp"><h2 id="h-fp">False positives / negatives per day (lab runs)</h2>
+    {% if fp_trend %}<table class="f-table"><thead><tr><th>Day</th><th>Runs</th><th>FP</th><th>FN</th></tr></thead><tbody>
+    {% for r in fp_trend %}<tr><td>{{ r.d }}</td><td>{{ r.runs }}</td><td>{{ r.fp }}</td><td>{{ r.fn }}</td></tr>{% endfor %}</tbody></table>
+    <p class="muted small">Last 7 days: {{ lab.lab_runs }} completed runs, mean p95 latency {{ lab.avg_p95 }} ms (in-container curl timing).</p>
+    {% else %}<div class="f-empty">No completed validation runs yet.</div>{% endif %}
+  </section>
+  <section class="f-card"><h2>Top vendors in KEV</h2>
+    {% set mx3 = by_vendor[0].n if by_vendor else 1 %}
+    {% for r in by_vendor %}<div class="bar"><span>{{ r.k }}</span><span class="t" role="img" aria-label="{{ r.n }}"><span style="width:{{ (r.n * 100 / mx3)|round }}%"></span></span><span class="n">{{ r.n }}</span></div>{% else %}<div class="f-empty">No data.</div>{% endfor %}
+  </section>
+  <section class="f-card f-span2"><h2>Data sources</h2>
+    <table class="f-table"><thead><tr><th>Source</th><th>Last run</th><th>Result</th><th>Summary</th></tr></thead><tbody>
+    {% for s in syncs %}<tr><td>{{ s.source|upper }}</td><td class="small">{{ s.finished_at|ts if s.finished_at else "running" }}</td><td>{% if s.finished_at %}{{ m.bool(s.ok, "ok", "failed") }}{% else %}{{ m.state("running") }}{% endif %}</td><td class="small mono">{{ s.summary|tojson }}</td></tr>{% else %}<tr><td colspan="4" class="muted">never synced</td></tr>{% endfor %}
+    </tbody></table>
+    <h3 style="margin-top:1rem">Integrations</h3>
+    {% for i in integrations %}<div>{{ i.name }} {{ m.state(i.state) }} <span class="muted small">last OK {{ i.last_ok_at|ts if i.last_ok_at else "never" }}</span></div>{% else %}<p class="muted small">None configured (optional).</p>{% endfor %}
+  </section>
+</div>
+<section class="f-card"><h2>Recent audit events</h2>
+  <table class="f-table"><thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Target</th></tr></thead><tbody>
+  {% for a in recent %}<tr><td class="small">{{ a.at|ts }}</td><td>{{ a.username or a.actor_kind }}</td><td class="mono">{{ a.action }}</td><td class="small">{{ a.target_type }} {{ a.target_id }}</td></tr>{% endfor %}
+  </tbody></table>{% if me.is_admin %}<a href="/settings/audit">Full audit trail →</a>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "findings" %}
+{% block title %}{{ f.title }}{% endblock %}
+{% block content %}
+<p class="muted small"><a href="/manual/findings">← Findings</a>{% if f.engagement %} · <a href="/engagements/{{ f.engagement_id }}">{{ f.engagement }}</a>{% endif %}</p>
+<div class="row-f f-toolbar">
+  <h1>{{ f.title }}</h1>
+  <div class="f-actions">{{ m.sev(f.severity) }} {{ m.state(f.status) }} {{ m.src(f.source) }}</div>
+</div>
+
+<div class="f-card">
+  <h2>Lifecycle</h2>
+  <p class="muted small">draft → ready → validated / rejected. Confirming or rejecting needs the <b>findings.validate</b> permission (the human gate). Current: {{ m.state(f.status) }}{% if f.validated_by_name %} · validated by {{ f.validated_by_name }} {{ f.validated_at|ts }}{% endif %}</p>
+  <div class="row-f">
+  {% set tos = {"draft": ["ready"], "ready": ["draft","validated","rejected"], "validated": ["ready","archived"], "rejected": ["ready","archived"], "archived": ["draft"]} %}
+  {% for to in tos[f.status]|default([]) %}
+    <form method="post" action="/manual/findings/{{ f.id }}/transition">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="to" value="{{ to }}">
+      <button class="btn-f {{ 'primary' if to=='validated' else '' }}" {% if (to in ['validated','rejected']) and 'findings.validate' not in me.perms %}disabled title="needs findings.validate"{% elif 'engagements.edit' not in me.perms %}disabled{% endif %}>Move to {{ to }}</button>
+    </form>
+  {% endfor %}
+  </div>
+</div>
+
+<div class="f-card">
+  <form method="post" action="/manual/findings/{{ f.id }}" class="f-col">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="f" for="t">Title</label><input class="form-f" id="t" name="title" value="{{ f.title }}" required minlength="3">
+    <div class="row-f">
+      <div><label class="f" for="sev">Severity</label><select class="form-f" id="sev" name="severity">{% for s in severities %}<option value="{{ s }}" {% if s==f.severity %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+      <div style="flex:2 1 220px"><label class="f" for="cat">Category</label><input class="form-f" id="cat" name="category" value="{{ f.category }}"></div>
+    </div>
+    <label class="f" for="d">Description</label><textarea class="form-f" id="d" name="description" rows="4">{{ f.description }}</textarea>
+    <label class="f" for="im">Impact</label><textarea class="form-f" id="im" name="impact" rows="2">{{ f.impact }}</textarea>
+    <label class="f" for="rec">Recommendation</label><textarea class="form-f" id="rec" name="recommendation" rows="2">{{ f.recommendation }}</textarea>
+    <div class="f-actions">{% if f.status not in ['draft','ready'] %}<span class="muted small">Move it back to ready to edit.</span>{% elif 'engagements.edit' in me.perms %}<button class="btn-f primary">Save</button>{% endif %}</div>
+  </form>
+</div>
+
+<div class="f-card">
+  <h2>Evidence <span class="muted small">— {{ evidence|length }} item(s)</span></h2>
+  <table class="f-table"><tbody>
+  {% for ev in evidence %}<tr><td><a href="/manual/evidence/{{ ev.id }}">{{ ev.label or ev.kind }}</a></td><td class="mono small">{{ ev.sha256|short }}</td><td class="small">{{ ev.bytes }} B</td><td class="small">{{ ev.created_at|ts }}</td></tr>
+  {% else %}<tr><td><div class="f-empty">No evidence attached. Capture a flow in HTTP history, then attach it here.</div></td></tr>{% endfor %}
+  </tbody></table>
+  {% if 'engagements.edit' in me.perms and attachable %}
+  <form method="post" action="/manual/findings/{{ f.id }}/attach" class="row-f" style="margin-top:.6rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <select class="form-f" name="evidence_id" required>{% for a in attachable %}<option value="{{ a.id }}">{{ a.label or a.kind }}</option>{% endfor %}</select>
+    <button class="btn-f"><i class="bi bi-paperclip" aria-hidden="true"></i>Attach evidence</button>
+  </form>{% endif %}
+</div>
+
+{{ m.ask_atlas("about this finding", "Finding: " ~ f.title ~ "\nSeverity: " ~ f.severity ~ " · source: " ~ f.source ~ " · status: " ~ f.status ~ "\nCategory: " ~ (f.category or "—") ~ "\n\nDescription:\n" ~ (f.description or "") ~ "\n\nHelp me: is this reproducible and in scope? what evidence is missing before it can be validated? draft reproduction steps.", csrf, me) }}
+{% endblock %}

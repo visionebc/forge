@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/visionebc/forge/main/schemas/signature-v1.json",
+  "title": "FORGE canonical signature (forge.signature/1)",
+  "description": "Detection semantics + intended action. No vendor syntax, no policy attachment, no deployment scope. Enforced server-side by forge_core::signature::Signature::validate (which also compiles every rx with PCRE2).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "name", "severity", "action", "conditions"],
+  "properties": {
+    "schema": {"const": "forge.signature/1"},
+    "name": {"type": "string", "minLength": 3, "maxLength": 120},
+    "description": {"type": "string"},
+    "severity": {"enum": ["info", "low", "medium", "high", "critical"]},
+    "action": {"enum": ["block", "alert"]},
+    "conditions": {
+      "type": "array", "minItems": 1, "maxItems": 16,
+      "description": "All conditions must match (AND). Request and response targets cannot be mixed.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "operator", "value"],
+        "properties": {
+          "target": {"enum": ["args_values", "args_names", "uri_raw", "path", "query_string", "headers_values", "headers_names", "header", "cookies_values", "cookies_names", "body_raw", "method", "response_body", "response_headers", "body_length", "headers_length", "content_length", "args_count", "cookies_count", "response_status"]},
+          "header_name": {"type": "string", "pattern": "^[A-Za-z0-9-]{1,64}$", "description": "Required when target = header, forbidden otherwise."},
+          "operator": {"enum": ["rx", "contains", "eq", "begins_with", "ends_with", "gt", "lt"]},
+          "value": {"type": "string", "minLength": 1, "maxLength": 8192, "description": "PCRE2 pattern for rx; integer for gt/lt and for the numeric targets (body_length, headers_length, content_length, args_count, cookies_count, response_status), which take only gt, lt and eq; literal otherwise. No control characters except tab."},
+          "transforms": {"type": "array", "uniqueItems": true, "items": {"enum": ["lowercase", "url_decode", "html_entity_decode", "compress_whitespace", "remove_nulls", "normalize_path", "base64_decode"]}},
+          "case_insensitive": {"type": "boolean", "default": false},
+          "negate": {"type": "boolean", "default": false}
+        }
+      }
+    },
+    "references": {"type": "array", "items": {"type": "string", "pattern": "^(CVE-\\d{4}-\\d{4,}|CWE-\\d{1,5}|https?://\\S{3,500})$"}},
+    "false_positive_notes": {"type": "string"}
+  }
+}

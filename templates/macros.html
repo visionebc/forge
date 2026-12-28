@@ -1,0 +1,80 @@
+{% macro state(s) -%}
+{%- set m = {
+  "draft": ["b-neutral","pencil"], "research": ["b-info","search"], "generated": ["b-brand","cpu"], "testing": ["b-info","hourglass-split"],
+  "failed": ["b-bad","x-octagon"], "validated": ["b-ok","check2-circle"], "pending_approval": ["b-warn","clock"], "approved": ["b-ok","patch-check"],
+  "published": ["b-ok","box-seam"], "deprecated": ["b-neutral","archive"], "revoked": ["b-bad","slash-circle"],
+  "queued": ["b-neutral","clock"], "running": ["b-info","arrow-repeat"], "passed": ["b-ok","check2-circle"], "error": ["b-bad","exclamation-octagon"],
+  "done": ["b-ok","check2"], "succeeded": ["b-ok","check2"], "cancelled": ["b-neutral","dash-circle"], "pending": ["b-warn","hourglass"],
+  "accepted": ["b-ok","hand-thumbs-up"], "rejected": ["b-bad","hand-thumbs-down"],
+  "connected": ["b-ok","plug"], "degraded": ["b-warn","exclamation-triangle"], "auth_failed": ["b-bad","key"], "trust_error": ["b-bad","shield-exclamation"], "disconnected": ["b-neutral","plug"],
+  "open": ["b-info","folder2-open"], "analysis": ["b-info","diagram-3"], "reproduction": ["b-warn","bug"], "mitigation": ["b-brand","shield"], "poc": ["b-warn","bullseye"], "checked": ["b-ok","clipboard2-check"], "closed": ["b-neutral","folder-check"],
+  "ready": ["b-info","clipboard-check"], "archived": ["b-neutral","archive"]
+} -%}
+{%- set v = m[s] if s in m else ["b-neutral","circle"] -%}
+<span class="badge-f {{ v[0] }}"><i class="bi bi-{{ v[1] }}" aria-hidden="true"></i>{{ s|replace("_"," ") }}</span>
+{%- endmacro %}
+
+{% macro sev(s) -%}
+{%- set m = {"info": ["b-neutral","info-circle"], "low": ["b-info","arrow-down"], "medium": ["b-warn","dash-lg"], "high": ["b-bad","arrow-up"], "critical": ["b-bad","exclamation-octagon"]} -%}
+{%- set v = m[s] if s in m else ["b-neutral","circle"] -%}
+<span class="badge-f {{ v[0] }}"><i class="bi bi-{{ v[1] }}" aria-hidden="true"></i>{{ s }}</span>
+{%- endmacro %}
+
+{% macro src(s) -%}
+{%- set m = {"manual": ["b-ok","hand-index"], "ai_hypothesis": ["b-warn","stars"], "tool": ["b-info","tools"]} -%}
+{%- set v = m[s] if s in m else ["b-neutral","circle"] -%}
+<span class="badge-f {{ v[0] }}"><i class="bi bi-{{ v[1] }}" aria-hidden="true"></i>{{ s|replace("_"," ") }}</span>
+{%- endmacro %}
+
+{% macro bool(b, yes="yes", no="no") -%}
+{% if b %}<span class="badge-f b-ok"><i class="bi bi-check2" aria-hidden="true"></i>{{ yes }}</span>{% else %}<span class="badge-f b-neutral"><i class="bi bi-dash" aria-hidden="true"></i>{{ no }}</span>{% endif %}
+{%- endmacro %}
+
+{# Column filters (table header row). values = strings or [value, label] pairs; filtering is server-side. #}
+{% macro colsel(name, label, values, cur) -%}
+<select class="form-f" name="{{ name }}" aria-label="Filter by {{ label }}"><option value="">all</option>{% for v in values %}{% set k = v if v is string else v[0] %}<option value="{{ k }}" {% if cur == k %}selected{% endif %}>{{ v if v is string else v[1] }}</option>{% endfor %}</select>
+{%- endmacro %}
+{% macro coltext(name, label, cur, list="") -%}
+<input class="form-f" type="search" name="{{ name }}" value="{{ cur }}" placeholder="filter…" aria-label="Filter by {{ label }}"{% if list %} list="{{ list }}"{% endif %}>
+{%- endmacro %}
+
+{% macro mclass(c) -%}
+{%- set m = {"waf_mitigable": "b-ok", "ips_mitigable": "b-info", "application_layer": "b-warn", "vendor_patch": "b-neutral", "configuration": "b-info", "not_network_mitigable": "b-bad", "research_required": "b-warn"} -%}
+<span class="badge-f {{ m[c] if c in m else 'b-neutral' }}">{{ c|replace("_"," ") }}</span>
+{%- endmacro %}
+
+{# Ask ATLAS for help at any Manual-Lab step: opens a new chat seeded with the given context. #}
+{% macro ask_atlas(title, prefill, csrf, me) -%}
+{% if 'ai.run' in me.perms %}
+<details class="f-card f-ask">
+  <summary><i class="bi bi-stars" aria-hidden="true"></i> Ask ATLAS {{ title }}</summary>
+  <form method="post" action="/ai/chat" class="f-col">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <textarea class="form-f mono" name="message" rows="5" spellcheck="false">{{ prefill }}</textarea>
+    <div class="f-actions"><button class="btn-f primary"><i class="bi bi-chat-dots" aria-hidden="true"></i> Ask ATLAS</button></div>
+  </form>
+  <p class="muted small">Seeds a new ATLAS chat with this context; ATLAS leans on the lab-operator agent. It proposes — you decide and act.</p>
+</details>
+{% endif %}
+{%- endmacro %}
+
+{% macro ai_panel(subject_type, subject_id, agents, tasks, csrf, me, default_agent="atlas") -%}
+<div class="f-card">
+  <h2><i class="bi bi-stars" aria-hidden="true"></i> AI assistance <span class="muted small">— proposals only; a human accepts or rejects every output</span></h2>
+  {% if 'ai.run' in me.perms %}
+  <form method="post" action="/ai/run" class="row-f">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="subject_type" value="{{ subject_type }}"><input type="hidden" name="subject_id" value="{{ subject_id }}">
+    <div><label class="f" for="agent-{{ subject_type }}">Agent</label>
+      <select class="form-f" name="agent" id="agent-{{ subject_type }}">{% for a in agents %}<option value="{{ a.slug }}" {% if a.slug == default_agent %}selected{% endif %}>{{ a.name }} → {{ a.output }}</option>{% endfor %}</select></div>
+    <div style="flex:3 1 320px"><label class="f" for="instr-{{ subject_type }}">Instruction (optional)</label>
+      <input class="form-f" name="instruction" id="instr-{{ subject_type }}" placeholder="e.g. focus on evasion via double URL encoding"></div>
+    <div style="flex:0 0 auto"><button class="btn-f primary" type="submit"><i class="bi bi-play-fill" aria-hidden="true"></i>Run</button></div>
+  </form>
+  {% endif %}
+  {% if tasks %}
+  <div class="f-scroll"><table class="f-table" style="margin-top:.6rem"><thead><tr><th>Task</th><th>Agent</th><th>Status</th><th>Review</th><th>Model</th><th>By</th><th>When</th></tr></thead><tbody>
+  {% for t in tasks %}<tr><td><a href="/ai/tasks/{{ t.id }}" class="mono">{{ t.id|short }}</a></td><td>{{ t.agent_slug }}</td><td>{{ state(t.status) }}</td><td>{{ state(t.review_state) }}</td><td class="small">{{ t.provider_name }} · {{ t.model }}</td><td>{{ t.username }}</td><td class="small">{{ t.created_at|ts }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="muted small">No AI tasks for this record yet.</p>{% endif %}
+</div>
+{%- endmacro %}

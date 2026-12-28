@@ -1,0 +1,10 @@
+[Unit]
+Description=FORGE software update requests (Settings > Software update)
+
+[Path]
+# The web console (user forge) drops <id>.json here; the root runner consumes it.
+PathExistsGlob=/var/lib/forge/update-requests/*.json
+Unit=forge-updater.service
+
+[Install]
+WantedBy=multi-user.target

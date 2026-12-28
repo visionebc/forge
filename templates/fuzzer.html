@@ -1,0 +1,58 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "fuzzer" %}
+{% block title %}Fuzzer{% endblock %}
+{% block content %}
+<h1>Controlled fuzzing</h1>
+<p class="muted">Put the marker <span class="mono">FUZZ</span> in the URL, a header or the body; FORGE sends the request once per payload through the <a href="/manual/proxy">proxy</a> — the one egress — so every send is scope-checked and lands in the <a href="/manual/history">HTTP history</a> tagged <span class="mono">fuzzer</span>. Sends are sequential and rate-limited; high-volume testing is not on by default.</p>
+
+{% if active %}
+<p class="muted small">Session: <a href="/engagements/{{ active.id }}">{{ active.name }}</a>{% if active.client %} · {{ active.client }}{% endif %}
+  {% if active.authorised %}<span class="badge-f b-ok">authorised</span>{% else %}<span class="badge-f b-warn">not authorised</span>{% endif %}</p>
+{% else %}
+<div class="f-card"><div class="f-empty">No engagement is on the proxy. Start a session in <a href="/manual/proxy">Proxy</a> first — fuzzing uses the same egress.</div></div>
+{% endif %}
+
+<form method="post" action="/manual/fuzzer" class="f-card f-col"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Request</h2>
+  <label class="f" for="method">Method</label><input class="form-f mono" id="method" name="method" value="{{ editor.method }}" size="8" required>
+  <label class="f" for="url">URL <span class="muted small">(use <span class="mono">FUZZ</span> where the payload goes)</span></label>
+  <input class="form-f mono" id="url" name="url" value="{{ editor.url }}" placeholder="http://host:port/path?q=FUZZ" required>
+  <label class="f" for="headers">Headers (one <span class="mono">Name: value</span> per line)</label>
+  <textarea class="form-f mono" id="headers" name="headers" rows="4" spellcheck="false">{{ editor.headers }}</textarea>
+  <label class="f" for="body">Body</label>
+  <textarea class="form-f mono" id="body" name="body" rows="4" spellcheck="false">{{ editor.body }}</textarea>
+  <label class="f" for="payloads">Payloads (one per line, inserted literally)</label>
+  <textarea class="form-f mono" id="payloads" name="payloads" rows="6" spellcheck="false" required placeholder="../../../../etc/passwd&#10;%2e%2e%2f&#10;' OR '1'='1"></textarea>
+  <div class="row-f">
+    <div><label class="f" for="max">Max requests (≤ {{ max_requests }})</label><input class="form-f" id="max" name="max_requests" type="number" value="{{ 200 if max_requests > 200 else max_requests }}" min="1" max="{{ max_requests }}"></div>
+    <div><label class="f" for="delay">Delay between requests (ms, ≥ {{ min_delay_ms }})</label><input class="form-f" id="delay" name="delay_ms" type="number" value="{{ 200 if 200 > min_delay_ms else min_delay_ms }}" min="{{ min_delay_ms }}"></div>
+  </div>
+  <div class="f-actions"><button class="btn-f primary"><i class="bi bi-play-fill" aria-hidden="true"></i> Start fuzzing</button></div>
+</form>
+
+{% if me.is_admin %}
+<form method="post" action="/manual/fuzzer-limits" class="f-card f-col"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2><i class="bi bi-sliders" aria-hidden="true"></i> Fuzzer limits (admin)</h2>
+  <p class="small">The ceiling every fuzz run is held to, whatever a run asks for. The code hard-caps requests at {{ hard_max }} and the delay at {{ hard_min }} ms; you can only tighten these.</p>
+  <div class="row-f">
+    <div><label class="f" for="cap">Max requests ceiling</label><input class="form-f" id="cap" name="max_cap" type="number" value="{{ max_requests }}" min="1" max="{{ hard_max }}"></div>
+    <div><label class="f" for="mind">Minimum delay (ms)</label><input class="form-f" id="mind" name="min_delay_ms" type="number" value="{{ min_delay_ms }}" min="{{ hard_min }}"></div>
+  </div>
+  <div class="f-actions"><button class="btn-f"><i class="bi bi-save" aria-hidden="true"></i> Save limits</button></div>
+</form>
+{% endif %}
+
+<div class="f-card">
+  <h2>Recent runs</h2>
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>When</th><th>Method</th><th>URL</th><th>Payloads</th><th>Sent</th><th>Status</th></tr></thead><tbody>
+  {% for r in recent %}<tr>
+    <td class="small">{{ r.created_at|ts }}</td><td class="mono">{{ r.method }}</td>
+    <td class="mono small"><a href="/manual/fuzzer/{{ r.id }}">{{ r.url_template }}</a></td>
+    <td>{{ r.payloads_total }}</td><td>{{ r.sent }}</td><td>{{ m.state(r.status) }}</td></tr>
+  {% else %}<tr><td colspan="6"><div class="f-empty">No fuzzing runs yet.</div></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+
+{{ m.ask_atlas("about fuzzing this request", "Engagement: " ~ (active.name if active else "none on the proxy") ~ ".
+Base request: " ~ editor.method ~ " " ~ editor.url ~ ".
+Within the authorised scope, which parameter should I fuzz and what payload list would test it best? Keep it bounded.", csrf, me) }}
+{% endblock %}

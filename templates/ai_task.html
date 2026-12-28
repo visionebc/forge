@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "ai" %}
+{% block title %}AI task {{ t.id|short }}{% endblock %}
+{% block content %}
+{% if t.status in ["queued","running"] %}<div data-autorefresh="4"></div>{% endif %}
+{% set back = "/cves/" ~ t.subject_id if t.subject_type == "cve" else ("/research/" ~ t.subject_id if t.subject_type == "research" else "/signatures/" ~ t.subject_id) %}
+<p class="small"><a href="{{ back }}">← {{ t.subject_type }} {{ t.subject_id }}</a></p>
+<h1>AI task <span class="mono">{{ t.id|short }}</span> {{ m.state(t.status) }} {{ m.state(t.review_state) }}</h1>
+<p class="muted small">{{ agent.name if agent else t.agent_slug }} · provider {{ t.provider_name or "—" }} · model <span class="mono">{{ t.model or "—" }}</span> · prompt <span class="mono">{{ t.prompt_hash }}</span> · started by {{ t.username }} {{ t.created_at|ts }}
+{% if t.duration_ms %} · {{ t.duration_ms }} ms · tokens {{ t.prompt_tokens }}/{{ t.completion_tokens }}{% endif %} · {{ t.context_redactions }} secret(s) redacted from context{% if t.parent_task_id %} · delegated by <a href="/ai/tasks/{{ t.parent_task_id }}">ATLAS task</a>{% endif %}</p>
+{% if t.instruction %}<p><b>Instruction:</b> {{ t.instruction }}</p>{% endif %}
+{% if t.status in ["queued","running"] %}<div class="flash">The model is working (self-hosted models may take a minute)… this page refreshes itself.
+  {% if ('ai.run' in me.perms) %}<form method="post" action="/ai/tasks/{{ t.id }}/cancel" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f danger">Cancel</button></form>{% endif %}</div>{% endif %}
+{% if t.error %}<div class="badbox">{{ t.error }}</div>{% endif %}
+{% if t.output %}
+<div class="warnbox small"><b>Untrusted AI output.</b> Verify facts against the cited records before accepting. Accepting creates a DRAFT authored by you — you then cannot approve it yourself.</div>
+<div class="f-grid two">
+  <section class="f-card"><h2>Model output</h2><pre id="out">{{ t.output }}</pre><button class="btn-f" data-copy="out" type="button">Copy</button></section>
+  <section class="f-card"><h2>Structured artifact</h2>
+    {% if artifact_pretty %}<pre>{{ artifact_pretty }}</pre>{% else %}<p class="muted">This agent produces a note (no structured artifact).</p>{% endif %}
+    {% for i in t.artifact_issues %}<div class="badbox small">{{ i.path if i.path is defined else "" }} {{ i.message if i.message is defined else i }}</div>{% endfor %}
+    {% if t.status == "succeeded" and t.review_state == "pending" and ('ai.run' in me.perms) %}
+    <form method="post" action="/ai/tasks/{{ t.id }}/review" style="margin-top:.6rem"><input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if agent and agent.output == "signature" and t.subject_type != "signature" %}<label class="f" for="slug">Slug for the new signature</label><input class="form-f mono" id="slug" name="slug" pattern="[a-z0-9-]{3,40}">{% endif %}
+      <label class="f" for="rr">Reason (for a rejection)</label><input class="form-f" id="rr" name="reason">
+      <div class="row-f" style="margin-top:.5rem">
+        <button class="btn-f primary" name="decision" value="accept" {% if t.artifact_issues %}disabled title="fix: artifact has validation issues"{% endif %}><i class="bi bi-hand-thumbs-up" aria-hidden="true"></i>Accept{% if agent and agent.output == "plan" %} &amp; delegate{% endif %}</button>
+        <button class="btn-f danger" name="decision" value="reject"><i class="bi bi-hand-thumbs-down" aria-hidden="true"></i>Reject</button></div>
+    </form>{% elif t.review_state != "pending" %}<p class="small">Reviewed by {{ t.reviewer }} {{ t.reviewed_at|ts if t.reviewed_at else "" }}.</p>{% endif %}
+  </section>
+</div>{% endif %}
+{% if children %}<section class="f-card"><h2>Delegated tasks</h2>{% for c in children %}<div><a class="mono" href="/ai/tasks/{{ c.id }}">{{ c.id|short }}</a> {{ c.agent_slug }} {{ m.state(c.status) }} {{ m.state(c.review_state) }}</div>{% endfor %}</section>{% endif %}
+{% endblock %}

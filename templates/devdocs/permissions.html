@@ -1,0 +1,12 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Permissions & authorization{% endblock %}
+{% block crumbs %} › Permissions{% endblock %}
+{% block doc %}
+<h1>Permissions &amp; authorization</h1>
+<p class="muted">Two levels (admin / operator) and the <code>area.action</code> catalog in <code>forge_core::access</code>. "Enforced in" lists the functions where the code actually calls <code>need("…")</code> — a catalog key with no enforcing function is a finding. Architecture: <a href="/docs/FORGE_SECURITY_ARCHITECTURE">Security architecture</a> · review: Security audit.</p>
+<section class="f-card f-scroll"><h2>Permission catalog</h2><table class="f-table"><thead><tr><th>Key</th><th>Area</th><th>Allows</th><th>Operator</th><th>Enforced in</th></tr></thead><tbody>
+{% for p in catalog %}<tr><td class="mono">{{ p.key }}</td><td class="small">{{ p.area }}</td><td class="small">{{ p.label }}</td><td>{% if p.admin_only %}<span class="badge-f b-neutral">admin only</span>{% elif p.operator_default %}<span class="badge-f b-info">default</span>{% else %}<span class="badge-f b-warn">grantable</span>{% endif %}</td>
+<td class="small">{% for f in p.enforced_in %}{{ d.fnlink(f.id, f.name) }}{{ ", " if not loop.last }}{% else %}<span class="badge-f b-warn">not checked by key</span>{% if p.admin_only %} <span class="muted">(admin-level check via need_admin)</span>{% endif %}{% endfor %}</td></tr>{% endfor %}</tbody></table></section>
+<section class="f-card f-scroll"><h2>Endpoint → permission mapping</h2><table class="f-table"><thead><tr><th>Method</th><th>Path</th><th>Handler</th><th>Checks</th></tr></thead><tbody>
+{% for e in endpoints %}<tr><td class="small">{{ e.method }}</td><td class="mono small">{{ e.path }}</td><td>{% if e.handler_id %}{{ d.fnlink(e.handler_id, e.handler) }}{% else %}<span class="small">{{ e.handler }}</span>{% endif %}</td><td class="small">{% if e.permissions %}{{ e.permissions|join("; ") }}{% else %}<span class="badge-f b-warn">public</span>{% endif %}</td></tr>{% endfor %}</tbody></table></section>
+{% endblock %}

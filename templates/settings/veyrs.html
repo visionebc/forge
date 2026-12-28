@@ -1,0 +1,49 @@
+{% extends "settings/_base.html" %}{% import "macros.html" as m %}
+{% block title %}VEYRS · Settings{% endblock %}
+{% block settings %}
+<style>.cve-direct-links{display:none}form:has(input[name=source][value=direct]:checked) .cve-direct-links{display:block}</style>
+<h1>VEYRS · CVE source</h1>
+<p class="muted">Where FORGE gets CVE intelligence (CISA KEV, FIRST EPSS, NVD). Either FORGE collects it itself, or VEYRS collects it and FORGE reads it from VEYRS. The same jobs run in both modes (Jobs: <code>kev_sync</code>, <code>epss_sync</code>, <code>nvd_enrich</code>).</p>
+<div class="f-grid two">
+<section class="f-card"><h2>CVE source</h2>
+  <p class="small">Current: {% if source == "veyrs" %}<span class="badge-f b-ok">via VEYRS</span>{% else %}<span class="badge-f b-neutral">direct</span>{% endif %}</p>
+  <form method="post" action="/settings/integrations/veyrs/source" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label style="display:flex;gap:.6rem;align-items:flex-start;margin:.5rem 0;cursor:pointer"><input style="flex:none;margin-top:.25rem" type="radio" name="source" value="direct" {% if source == "direct" %}checked{% endif %}>
+      <span style="flex:1"><b>Direct</b> — FORGE collects itself<br><span class="muted small">CISA KEV catalogue daily, FIRST EPSS in batches, NVD API 2.0 per CVE (5 requests / 30 s, or 50 with an API key).</span></span></label>
+    <div class="cve-direct-links" style="margin:0 0 .6rem 1.6rem">
+      <p class="muted small" style="margin:.2rem 0">Feed URLs FORGE calls in Direct mode (outbound HTTPS from this server must reach them). Empty = official default.</p>
+      {% for fd in feeds %}<label class="f" for="u-{{ fd.name }}">{{ fd.name|upper }}</label>
+      <input class="form-f mono small" id="u-{{ fd.name }}" name="{{ fd.name }}_url" value="{{ fd.url }}" placeholder="{{ fd.default }}">
+      {% if fd.url != fd.default %}<div class="muted small">default: <span class="mono">{{ fd.default }}</span></div>{% endif %}{% endfor %}
+      <label class="f" for="nvd-key">NVD API key <span class="muted small">(optional, free)</span></label>
+      <input class="form-f mono small" id="nvd-key" name="nvd_api_key" type="password" autocomplete="off" placeholder="{{ 'stored — leave empty to keep it' if nvd_key_set else 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' }}">
+      <div class="muted small">{% if nvd_key_set %}<span class="badge-f b-ok">key stored</span> NVD allows 50 requests / 30 s. <label style="display:inline"><input type="checkbox" name="nvd_api_key_clear" value="1"> remove it</label>{% else %}No key: NVD allows 5 requests / 30 s.{% endif %} Request one at <a href="https://nvd.nist.gov/developers/request-an-api-key" rel="noopener noreferrer" target="_blank">nvd.nist.gov</a> (no cost; activate the e-mailed link within 7 days). Stored encrypted, never shown again.</div>
+    </div>
+    <label style="display:flex;gap:.6rem;align-items:flex-start;margin:.5rem 0;cursor:pointer"><input style="flex:none;margin-top:.25rem" type="radio" name="source" value="veyrs" {% if source == "veyrs" %}checked{% endif %} {% if not conn %}disabled{% endif %}>
+      <span style="flex:1"><b>Via VEYRS</b> — VEYRS collects for FORGE<br><span class="muted small">FORGE reads <code>/api/v1/intel/kev</code> and <code>/api/v1/intel/cve/{id}</code> from VEYRS and calls no external feed. {% if not conn %}Connect VEYRS below first.{% endif %}</span></span></label>
+    <div class="f-actions f-push"><button class="btn-f primary">Save</button></div>
+  </form>
+</section>
+<section class="f-card"><h2>VEYRS connection</h2>
+  {% if conn %}
+    <div><b>{{ conn.name }}</b> {{ m.state(conn.state) }}</div>
+    <div class="muted small mono">{{ conn.base_url }}</div>
+    <div class="small">key {{ conn.remote_identity.key }} · owner {{ conn.remote_identity.owner }} · {{ conn.remote_identity.permissions|join(", ") }} · last OK {{ conn.last_ok_at|ts if conn.last_ok_at else "never" }}</div>
+    {% if conn.last_error %}<div class="badbox small">{{ conn.last_error }}</div>{% endif %}
+    <div class="f-actions f-push"><form method="post" action="/settings/integrations/{{ conn.id }}/sync" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f">Sync now</button></form>
+    <form method="post" action="/settings/integrations/{{ conn.id }}/revoke" class="inline" data-confirm="Disconnect VEYRS and erase the key? The CVE source goes back to direct."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f danger">Disconnect</button></form></div>
+  {% else %}
+  <ol class="small"><li>In VEYRS: Administration → API keys → new key with scope <b>cve:read</b> only.</li><li>Paste the VEYRS URL and the key → <b>Connect</b>. FORGE checks the key (identity, read-only, CVE read) before saving it, encrypted.</li><li>Choose <b>Via VEYRS</b> under CVE source.</li></ol>
+  <form method="post" action="/settings/integrations/veyrs" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="f" for="vu">VEYRS URL</label><input class="form-f mono" id="vu" name="url" placeholder="https://veyrs.example.com" required>
+    <label class="f" for="vk">API key (veyrs_…)</label><input class="form-f mono" id="vk" name="token" type="password" autocomplete="off" required>
+    <div class="f-actions f-push"><button class="btn-f primary"><i class="bi bi-plug" aria-hidden="true"></i>Connect</button></div></form>
+  {% endif %}
+</section>
+</div>
+<section class="f-card"><h2>Recent CVE syncs</h2>
+  {% if syncs %}<div class="f-scroll"><table class="f-table"><thead><tr><th>Job</th><th>From</th><th>Result</th><th>Started</th><th>Finished</th><th>Summary</th></tr></thead><tbody>
+  {% for s in syncs %}<tr><td style="white-space:nowrap">{{ s.source }}</td><td class="mono small">{{ s.url }}</td><td>{% if not s.finished_at %}<span class="badge-f b-neutral">running</span>{% else %}{{ m.bool(s.ok, "ok", "failed") }}{% endif %}</td><td class="small">{{ s.started_at|ts }}</td><td class="small">{{ s.finished_at|ts if s.finished_at else "—" }}</td><td class="mono small">{{ s.summary }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<div class="f-empty">No sync yet.</div>{% endif %}
+</section>
+{% endblock %}

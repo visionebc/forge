@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "cves" %}
+{% block title %}CVE intelligence{% endblock %}
+{% block content %}
+<h1>CVE intelligence</h1>
+<p class="muted">Sources: CISA KEV (full catalogue, daily), FIRST EPSS (batched), NVD API 2.0 (per CVE, ≈ 1 request / 6.5 s, or 0.7 s with an NVD API key in Settings › Integrations › VEYRS · CVE source). Every sync is logged with its URL and result.</p>
+<div class="f-grid two">
+  <div class="f-card"><h3>Sources</h3>
+    <table class="f-table"><tbody>{% for s in syncs %}<tr><td>{{ s.source|upper }}</td><td class="small">{{ s.finished_at|ts if s.finished_at else "running…" }}</td><td>{% if s.finished_at %}{{ m.bool(s.ok, "ok", "failed") }}{% else %}{{ m.state("running") }}{% endif %}</td><td class="small mono">{{ s.summary|tojson }}</td></tr>{% else %}<tr><td class="muted">Never synced.</td></tr>{% endfor %}</tbody></table>
+    {% if 'cves.manage' in me.perms %}<div class="row-f" style="margin-top:.6rem">
+      {% for src, label in [["kev","Sync KEV"],["epss","Sync EPSS"],["nvd","Enrich 40 from NVD"]] %}
+      <form method="post" action="/cves/refresh" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="source" value="{{ src }}"><button class="btn-f"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>{{ label }}</button></form>{% endfor %}
+    </div>{% endif %}
+  </div>
+  <div class="f-card"><h3>Track a specific CVE</h3>
+    {% if 'cves.manage' in me.perms %}<form method="post" action="/cves/import" class="row-f"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <div><label class="f" for="ci">CVE id</label><input class="form-f mono" id="ci" name="cve" placeholder="CVE-2024-12345" pattern="CVE-[0-9]{4}-[0-9]{4,}" required></div>
+      <div style="flex:0 0 auto"><button class="btn-f primary">Fetch from NVD</button></div></form>{% else %}<p class="muted">Read-only role.</p>{% endif %}
+  </div>
+</div>
+<form method="get" action="/cves" role="search" data-autosubmit>
+<div class="f-card row-f">
+  <div style="flex:3 1 240px"><label class="f" for="q">Search</label><input class="form-f" id="q" name="q" value="{{ q.q }}" placeholder="CVE id, vendor, product, text"></div>
+  <div><label class="f" for="so">Sort</label><select class="form-f" id="so" name="sort">{% for k, l in [["epss","EPSS"],["cvss","CVSS"],["added","KEV date"],["id","CVE id"]] %}<option value="{{ k }}" {% if q.sort == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="f-actions">{% if qs %}<a class="btn-f" href="/cves">Clear filters</a>{% endif %}<button class="btn-f">Filter</button></div>
+</div>
+<p class="muted small">{{ total }} matching CVEs · page {{ page }} of {{ pages if pages > 0 else 1 }} · filter each column in the table header</p>
+<datalist id="dl-vendor">{% for v in vendors %}<option value="{{ v }}">{% endfor %}</datalist>
+<div class="f-card f-scroll">
+<table class="f-table"><thead><tr><th>CVE</th><th>Vendor / product</th><th>Description</th><th>CVSS</th><th>EPSS</th><th>KEV</th><th>Applicability</th><th>NVD</th></tr>
+<tr class="f-colf"><th>{{ m.coltext("f_id", "CVE id", q.f_id) }}</th><th>{{ m.coltext("f_vendor", "vendor or product", q.f_vendor, "dl-vendor") }}</th><th>{{ m.coltext("f_desc", "description", q.f_desc) }}</th>
+  <th>{{ m.colsel("f_cvss", "CVSS", [["9","≥ 9"],["7","≥ 7"],["4","≥ 4"]], q.f_cvss) }}</th><th>{{ m.colsel("f_epss", "EPSS", [["0.5","≥ 50 %"],["0.1","≥ 10 %"],["0.01","≥ 1 %"]], q.f_epss) }}</th>
+  <th>{{ m.colsel("kev", "KEV", [["1","in KEV"],["0","not in KEV"]], q.kev) }}</th>
+  <th>{{ m.colsel("class", "applicability", [["waf_mitigable","waf mitigable"],["ips_mitigable","ips mitigable"],["application_layer","application layer"],["vendor_patch","vendor patch"],["configuration","configuration"],["not_network_mitigable","not network mitigable"],["research_required","research required"]], q.class) }}</th>
+  <th>{{ m.colsel("f_nvd", "NVD", [["1","yes"],["0","no"]], q.f_nvd) }}</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a class="mono" href="/cves/{{ r.id }}">{{ r.id }}</a></td><td>{{ r.vendor }}<div class="muted small">{{ r.product }}</div></td><td class="small">{{ r.description }}</td>
+<td>{% if r.cvss_score is not none %}{{ r.cvss_score }} <span class="muted small">v{{ r.cvss_version }}</span>{% else %}—{% endif %}</td>
+<td>{% if r.epss is not none %}{{ r.epss|pct }}{% if r.epss_percentile is not none %}<div class="muted small">p{{ (r.epss_percentile * 100)|round }}</div>{% endif %}{% else %}—{% endif %}</td>
+<td>{% if r.kev %}<span class="badge-f b-bad"><i class="bi bi-exclamation-diamond" aria-hidden="true"></i>KEV {{ r.kev_date_added }}</span>{% else %}—{% endif %}</td>
+<td>{{ m.mclass(r.mitigation_class) }}<div class="muted small">conf. {{ r.mitigation_confidence }}</div></td><td>{{ m.bool(r.nvd) }}</td></tr>{% else %}<tr><td colspan="8"><div class="f-empty">No CVEs match{% if not qs %}. If this is a fresh install, run "Sync KEV"{% endif %}.</div></td></tr>{% endfor %}
+</tbody></table>
+<div class="row-f" style="margin-top:.6rem">{% if page > 1 %}<a class="btn-f" href="?{{ qs }}&page={{ page - 1 }}">← Prev</a>{% endif %}{% if page < pages %}<a class="btn-f" href="?{{ qs }}&page={{ page + 1 }}">Next →</a>{% endif %}</div>
+</div>
+</form>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}{{ md.name }}{% endblock %}
+{% block crumbs %} › <a href="/docs/dev/modules">Modules</a> › {{ md.name }}{% endblock %}
+{% block doc %}
+<h1 class="mono" style="font-size:1.25rem">{{ md.name }}</h1>
+<p class="muted">{{ d.src(md.file) }} · {{ md.functions|length }} functions · {{ md.types|length }} types · {{ md.fn_tested }}/{{ md.fn_total }} production functions reached by tests · {{ funcs_doc }} analysed</p>
+<div class="f-grid two">
+<section class="f-card"><h2>Overview &amp; purpose</h2>
+  {% if note %}<p>{{ note.overview }}</p>{% if note.responsibilities %}<h3>Responsibilities</h3><ul class="small">{% for r in note.responsibilities %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}{% endif %}
+  {% if md.doc %}<p class="small muted">Module doc comment: {{ md.doc }}</p>{% endif %}
+</section>
+<section class="f-card"><h2>Interactions</h2>
+  <p class="small"><b>Depends on:</b> {% for x in md.depends_on %}<a class="mono" href="/docs/dev/module?name={{ x|urlencode }}">{{ x }}</a>{{ ", " if not loop.last }}{% else %}—{% endfor %}</p>
+  <p class="small"><b>Used by:</b> {% for x in md.used_by %}<a class="mono" href="/docs/dev/module?name={{ x|urlencode }}">{{ x }}</a>{{ ", " if not loop.last }}{% else %}—{% endfor %}</p>
+  <p class="small"><b>Database tables:</b> {% for t in md.tables %}<a class="mono" href="/docs/dev/table?name={{ t }}">{{ t }}</a>{{ ", " if not loop.last }}{% else %}—{% endfor %}</p>
+  <p class="small"><b>Endpoints:</b> <span class="mono">{{ md.endpoints|join(", ") or "—" }}</span></p>
+  {% if note %}{% if note.error_handling %}<p class="small"><b>Error handling:</b> {{ note.error_handling }}</p>{% endif %}{% if note.logging %}<p class="small"><b>Logging:</b> {{ note.logging }}</p>{% endif %}
+  {% if note.limitations %}<h3>Known limitations</h3><ul class="small">{% for r in note.limitations %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+  {% if note.related %}<p class="small"><b>Related:</b> {% for x in note.related %}<a class="mono" href="/docs/dev/module?name={{ x|urlencode }}">{{ x }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}{% endif %}
+</section>
+</div>
+<section class="f-card"><h2>Function call relationships</h2>{% if "-->" in graph %}<pre class="mermaid">{{ graph }}</pre>{% else %}<p class="muted small">No resolved calls from this module into FORGE code.</p>{% endif %}</section>
+<section class="f-card f-scroll"><h2>Functions</h2><table class="f-table"><thead><tr><th>Function</th><th>Kind</th><th>Location</th><th>Purpose</th><th>Docs</th><th>Tested</th></tr></thead><tbody>
+{% for r in fns %}<tr><td>{{ d.fnlink(r.id, (r.owner ~ "::" if r.owner else "") ~ r.name) }}</td><td class="small">{{ r.kind }}</td><td>{{ d.src(r.file, r.line, r.end) }}</td><td class="small">{{ r.purpose }}</td><td>{{ d.docst(r.doc_status) }}</td><td>{{ d.tested(r.tested) }}{% if r.result %} {{ d.result(r.result) }}{% endif %}</td></tr>{% endfor %}</tbody></table></section>
+{% if types %}<section class="f-card"><h2>Types</h2>{% for t in types %}<div><span class="badge-f b-neutral">{{ t.kind }}</span> <span class="mono">{{ t.name }}</span> {{ d.src(t.file, t.line) }} <span class="small muted">{{ t.doc }}</span></div>{% endfor %}</section>{% endif %}
+{% endblock %}

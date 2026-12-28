@@ -1,0 +1,17 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Coverage{% endblock %}
+{% block crumbs %} › Coverage{% endblock %}
+{% block doc %}
+<h1>Test coverage</h1>
+<p class="muted">Measured with <code>cargo llvm-cov</code> (LLVM source-based coverage) running the full suite against the disposable <code>forge_test</code> database. Line, function and region coverage are reported; <b>branch coverage is not measured</b> (needs a nightly toolchain). Line coverage says a line ran, not that its behaviour was checked — compare with the assertions on each test page.</p>
+{% if has %}
+<div class="f-grid k" style="margin-bottom:1rem">{% for k in ["lines","functions","regions"] %}<div class="f-kpi"><div class="l">{{ k }}</div><div class="v">{{ totals[k].percent|round(1) }}%</div><div class="d">{{ totals[k].covered }}/{{ totals[k].count }}</div></div>{% endfor %}<div class="f-kpi"><div class="l">Measured</div><div class="v small">{{ at }}</div></div></div>
+<section class="f-card f-scroll"><h2>By file</h2><table class="f-table small"><thead><tr><th>File</th><th>Lines</th><th>Functions</th><th>Regions</th></tr></thead><tbody>
+{% for f in files|sort(attribute="lines.percent") %}<tr><td>{{ d.src(f.file) }}</td><td>{{ f.lines.percent|round(1) }}% ({{ f.lines.covered }}/{{ f.lines.count }})</td><td>{{ f.functions.percent|round(1) }}%</td><td>{{ f.regions.percent|round(1) }}%</td></tr>{% endfor %}</tbody></table></section>
+<section class="f-card f-scroll"><h2>By function (lowest first)</h2><table class="f-table small"><thead><tr><th>Function</th><th>Module</th><th>Executed lines</th><th>Static test reach</th></tr></thead><tbody>
+{% for x in fns %}<tr><td>{{ d.fnlink(x.f.id, x.f.name) }}</td><td>{{ x.f.module }}</td><td>{% if x.covered == 0 %}<span class="badge-f b-bad">0/{{ x.total }}</span>{% elif x.covered < x.total %}<span class="badge-f b-warn">{{ x.covered }}/{{ x.total }}</span>{% else %}<span class="badge-f b-ok">{{ x.covered }}/{{ x.total }}</span>{% endif %}</td><td>{{ d.tested(x.f.tested) }}</td></tr>{% endfor %}</tbody></table></section>
+{% else %}
+<div class="warnbox">No coverage data yet in <code>test-results/coverage.lcov</code>. Produce it on the server: <code>FORGE_TEST_CONFIG=/etc/forge/forge-test.toml cargo llvm-cov --release --workspace --lcov --output-path /var/lib/forge/test-results/coverage.lcov -- --test-threads=1</code></div>
+{% endif %}
+{% if log_tail %}<details class="f-card"><summary>Last coverage run log (tail)</summary><pre class="small">{{ log_tail }}</pre></details>{% endif %}
+{% endblock %}

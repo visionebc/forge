@@ -1,0 +1,42 @@
+{% extends "settings/_base.html" %}
+{% block title %}API keys · Settings{% endblock %}
+{% block settings %}
+<h1>API keys</h1>
+<p class="muted">Bearer keys for <a href="/api/v1/openapi.json">/api/v1</a>. A key acts as its account and never exceeds that account's permissions; a read-scoped key holds none. Issue keys for integrations from a <b>service account</b>: an API-only identity with no password and no sign-in, created here. Every key expires (1–{{ max_days }} days). FORGE stores only a hash.</p>
+
+{% if new_key %}<div class="okbox" role="status"><b>New API key "{{ new_key.name }}" for {{ new_key.owner }} — shown once.</b> Expires {{ new_key.expires }}{% if new_key.write %}, write scope{% else %}, read scope{% endif %}. Store it now.
+  <pre id="newkey">{{ new_key.value }}</pre><div class="f-actions"><button class="btn-f" data-copy="newkey" type="button"><i class="bi bi-clipboard" aria-hidden="true"></i>Copy</button></div></div>{% endif %}
+
+<section class="f-card">
+  <h2><i class="bi bi-key" aria-hidden="true"></i> Issue a key</h2>
+  <form method="post" action="/settings/tokens"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row-f">
+      <div><label class="f" for="kn">Key name</label><input class="form-f" id="kn" name="name" minlength="2" maxlength="160" required placeholder="e.g. satom-backup-collector"></div>
+      <div style="flex:0 0 9rem"><label class="f" for="kd">Expires in (days)</label><input class="form-f" id="kd" name="days" type="number" min="1" max="{{ max_days }}" value="{{ default_days }}" required></div>
+      <div style="flex:0 0 auto;align-self:end"><label class="f-check"><input type="checkbox" name="write"><span>write scope</span></label></div>
+    </div>
+    <label class="f" for="ka">Account</label>
+    <select class="form-f" id="ka" name="account">
+      <option value="new" selected>➕ New service account (below)</option>
+      {% for a in accounts %}<option value="{{ a.id }}">{{ a.username }} — {{ a.kind }}, {{ a.role }}</option>{% endfor %}
+    </select>
+    <fieldset class="f-perms"><legend class="f">New service account <span class="muted">(only when "New service account" is selected)</span></legend>
+      <div class="row-f"><div><label class="f" for="ku">User name</label><input class="form-f mono" id="ku" name="username" pattern="[a-z0-9._\-]{3,40}" autocapitalize="none" placeholder="svc-satom"></div>
+        <div><label class="f" for="kdn">Description</label><input class="form-f" id="kdn" name="display_name" placeholder="SATOM backup collector"></div></div>
+      {% for p in catalog if not p.admin_only %}<label class="f-check"><input type="checkbox" name="p_{{ p.key }}"><span><span class="mono">{{ p.key }}</span><span class="muted small"> — {{ p.label }}</span></span></label>{% endfor %}
+      <p class="small muted">Level operator, no password, cannot sign in. Deactivate it in <a href="/settings/users">Users</a> to stop all its keys at once.</p>
+    </fieldset>
+    <div class="f-actions"><button class="btn-f primary" type="submit"><i class="bi bi-plus-lg" aria-hidden="true"></i>Issue key</button></div>
+  </form>
+</section>
+
+<section class="f-card">
+  <h2>All keys <span class="badge-f b-neutral">{{ rows|length }}</span></h2>
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>Id</th><th>Name</th><th>Account</th><th>Scopes</th><th>Created</th><th>Expires</th><th>Last used</th><th>State</th><th></th></tr></thead><tbody>
+  {% for t in rows %}<tr><td class="mono small">{{ t.id }}</td><td>{{ t.name }}</td><td class="mono">{{ t.username }}{% if t.kind == "service" %} <span class="badge-f b-info">service</span>{% endif %}</td><td>{{ t.scopes|join(", ") }}</td>
+    <td class="small">{{ t.created_at|ts }}</td><td class="small">{{ t.expires_at|ts if t.expires_at else "never" }}</td><td class="small">{{ t.last_used_at|ts if t.last_used_at else "never" }}</td>
+    <td>{% if t.state == "active" %}<span class="badge-f b-ok">active</span>{% elif t.state == "expiring" %}<span class="badge-f b-warn">expiring</span>{% elif t.state == "no expiry" %}<span class="badge-f b-warn">no expiry</span>{% elif t.state == "expired" %}<span class="badge-f b-bad">expired</span>{% else %}<span class="badge-f b-neutral">revoked {{ t.revoked_at|ts }}</span>{% endif %}</td>
+    <td class="f-td-actions">{% if not t.revoked_at %}<form method="post" action="/account/tokens/{{ t.id }}/revoke" class="inline" data-confirm="Revoke key {{ t.name }} of {{ t.username }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/settings/tokens"><button class="btn-f danger">Revoke</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="9" class="muted">No API keys.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

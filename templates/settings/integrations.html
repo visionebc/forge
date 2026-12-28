@@ -1,0 +1,49 @@
+{% extends "settings/_base.html" %}{% import "macros.html" as m %}
+{% block title %}Integrations · Settings{% endblock %}
+{% block settings %}
+<h1>SATOM &amp; devices</h1>
+<p class="muted">Optional. FORGE runs fully without them. SATOM pairing uses SATOM's real API (<code>/api/v1/ping</code>, <code>/api/v1/appliances</code>) with a SATOM-issued, read-scoped token; FORGE pins SATOM's TLS certificate and refuses admin-scoped tokens.</p>
+<div class="f-grid two">
+<section class="f-card"><h2>Connect to SATOM</h2>
+  {% if pending %}
+  <div class="okbox"><b>Review before trusting</b>
+    <table class="f-table"><tbody>
+      <tr><th>URL</th><td class="mono">{{ pending.base_url }}</td></tr>
+      <tr><th>TLS leaf SHA-256</th><td class="mono small">{{ pending.fingerprint }}</td></tr>
+      <tr><th>Token</th><td class="mono">{{ pending.identity.token }} ({{ pending.identity.name }})</td></tr>
+      <tr><th>Token owner in SATOM</th><td>{{ pending.identity.owner }}</td></tr>
+      <tr><th>Scopes</th><td>{{ pending.identity.scopes|join(", ") }}</td></tr>
+      <tr><th>Capabilities</th><td>{{ pending.identity.capabilities|join(", ") or "(none restricted)" }}</td></tr>
+      <tr><th>Product / ADOM</th><td>{{ pending.identity.product }}</td></tr>
+      <tr><th>FORGE will use</th><td>GET /api/v1/appliances (inventory + verbatim firmware) and GET /api/v1/forge/deployments (what SATOM imported/deployed from FORGE packages). Nothing else, all read-only. Deployment goes the other way: SATOM pulls the signed packages and pushes them to its FortiWebs.</td></tr>
+    </tbody></table>
+    <form method="post" action="/settings/integrations/satom/confirm" class="f-actions"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn-f primary" name="decision" value="confirm"><i class="bi bi-plug" aria-hidden="true"></i>Confirm &amp; connect</button><button class="btn-f" name="decision" value="cancel">Cancel</button></form>
+    <p class="muted small">Expires {{ pending.expires|ts }}. The certificate is re-checked at confirmation.</p></div>
+  {% else %}
+  <ol class="small"><li>In SATOM: Settings → API tokens → create a token with scope <b>read</b> (product: global or fortiweb).</li><li>Paste URL and token here → <b>Inspect</b>.</li><li>Check identity, certificate and scopes → <b>Confirm</b>.</li></ol>
+  <form method="post" action="/settings/integrations/satom/inspect" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="f" for="sn">Name</label><input class="form-f" id="sn" name="name" value="SATOM">
+    <label class="f" for="su">SATOM base URL</label><input class="form-f mono" id="su" name="url" placeholder="https://satom.example.com" required>
+    <label class="f" for="st">API token (fmk_…)</label><input class="form-f mono" id="st" name="token" type="password" autocomplete="off" required>
+    <div class="f-actions f-push"><button class="btn-f primary">Inspect</button></div></form>
+  {% endif %}
+</section>
+<section class="f-card"><h2>Connections</h2>
+  {% for i in rows %}<div style="border-bottom:1px solid var(--f-border);padding:.5rem 0">
+    <b>{{ i.name }}</b> {{ m.state(i.state) }} {% if not i.enabled %}<span class="badge-f b-neutral">disabled</span>{% endif %}
+    <div class="muted small mono">{{ i.base_url }} · pinned {{ i.tls_fingerprint[:23] }}…</div>
+    <div class="small">token {{ i.remote_identity.token }} · scopes {{ i.remote_identity.scopes|join(", ") }} · last OK {{ i.last_ok_at|ts if i.last_ok_at else "never" }}{% if i.last_latency_ms %} · {{ i.last_latency_ms }} ms{% endif %}</div>
+    {% if i.last_error %}<div class="badbox small">{{ i.last_error }}</div>{% endif %}
+    <div class="f-actions">{% if i.has_token %}<form method="post" action="/settings/integrations/{{ i.id }}/sync" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f">Sync now</button></form>{% endif %}
+    {% if i.has_token %}<form method="post" action="/settings/integrations/{{ i.id }}/revoke" class="inline" data-confirm="Disconnect and erase the token?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f danger">Disconnect</button></form>{% endif %}</div>
+  </div>{% else %}<div class="f-empty">Not connected.</div>{% endfor %}
+</section>
+</div>
+<section class="f-card"><h2>Fortinet devices from SATOM</h2>
+  <p class="muted small">Firmware strings are verbatim from SATOM. “Measured profile” = FORGE has measured custom-signature limits for that exact build, so FortiWeb export is possible for it.</p>
+  {% if devices %}<div class="f-scroll"><table class="f-table"><thead><tr><th>Device</th><th>Kind</th><th>Host</th><th>Model</th><th>Firmware (verbatim)</th><th>Firmware confirmed</th><th>Status</th><th>Measured profile</th><th>Synced</th></tr></thead><tbody>
+  {% for d in devices %}<tr {% if not d.present %}style="opacity:.55"{% endif %}><td>{{ d.name }}{% if not d.present %} <span class="badge-f b-neutral">gone</span>{% endif %}</td><td>{{ d.kind }}</td><td class="mono small">{{ d.host }}</td><td class="small">{{ d.model }}</td><td class="mono small">{{ d.firmware or "unknown" }}</td><td class="small">{{ d.firmware_checked_at|ts if d.firmware_checked_at else "never confirmed" }}</td><td>{{ d.status }}</td><td>{{ m.bool(d.measured, "measured", "not measured") }}</td><td class="small">{{ d.synced_at|ts }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<div class="f-empty">No inventory yet.</div>{% endif %}
+</section>
+{% endblock %}

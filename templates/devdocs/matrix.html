@@ -1,0 +1,11 @@
+{% extends "devdocs/_base.html" %}
+{% block title %}Traceability matrix{% endblock %}
+{% block crumbs %} › Traceability{% endblock %}
+{% block doc %}
+<h1>Test ↔ code traceability</h1>
+<div class="tabs-f">{% for k, l in [["function","Function → tests"],["module","Module → tests"],["api","API → tests"],["db","Table → tests"]] %}<a href="/docs/dev/matrix?view={{ k }}" class="{{ 'active' if view == k }}">{{ l }}</a>{% endfor %}</div>
+<p class="muted small">Columns are tests (hover for the name). <b>D</b> = direct (called, or its endpoint hit), <b>i</b> = indirect (reached through the call graph); numbers = how many functions of the row the test reaches. Static analysis — executed lines are on <a href="/docs/dev/coverage">Coverage</a>.</p>
+<div class="f-card f-scroll"><table class="f-table f-matrix"><thead><tr><th>Item</th>{% for t in tcols %}<th title="{{ t.name }}"><a href="/docs/dev/fn?id={{ t.id|urlencode }}">{{ loop.index }}</a></th>{% endfor %}</tr></thead><tbody>
+{% for r in rows %}<tr><td class="small">{% if r.href %}<a href="{{ r.href }}" class="mono">{{ r.label }}</a>{% else %}<span class="mono">{{ r.label }}</span>{% endif %}<div class="muted" style="font-size:11px">{{ r.sub }}</div></td>{% for c in r.cells %}<td class="{{ 'd' if c == 'D' else ('i' if c else '') }}">{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+<details class="f-card"><summary>Test legend</summary>{% for t in tcols %}<div class="small">{{ loop.index }} = <a class="mono" href="/docs/dev/fn?id={{ t.id|urlencode }}">{{ t.name }}</a></div>{% endfor %}</details>
+{% endblock %}

@@ -1,0 +1,11 @@
+[Unit]
+Description=FORGE update runner (verify, back up, install, restart, health-check, roll back)
+After=forge.service postgresql.service
+
+[Service]
+Type=oneshot
+User=root
+Environment=FORGE_CONFIG=/etc/forge/forge.toml
+Environment=RUST_LOG=warn
+ExecStart=/usr/local/bin/forge update-run
+TimeoutStartSec=1800

@@ -1,0 +1,19 @@
+{# Single source of the Settings menu (like SATOM's settings/_nav.html). Every Settings page includes it; `section` marks the active item. Groups start collapsed; only the group holding the current page opens. Same indexed group markup (.f-dgroup) as the docs sidebar. #}
+{% set groups = [
+  ["A", "System", "hdd-rack", [["update", "Software update", "/settings/update", "cloud-arrow-up"], ["audit", "Audit trail", "/settings/audit", "clipboard-data"], ["trust", "Trust store", "/settings/trust-store", "file-earmark-lock"], ["webcert", "Web certificate", "/settings/web-cert", "patch-check-fill"], ["proxy", "Outbound proxy", "/settings/proxy", "diagram-3"], ["backup", "Backup", "/settings/backup", "archive"], ["diagnostics", "Diagnostics", "/settings/diagnostics", "heart-pulse"]]],
+  ["B", "Access & Identity", "people", [["users", "Users", "/settings/users", "person-gear"], ["permissions", "Permissions", "/settings/permissions", "shield-lock"], ["tokens", "API keys", "/settings/tokens", "key"], ["trusted", "Trusted hosts", "/settings/trusted-hosts", "geo-alt"], ["policy", "Password policy", "/settings/password-policy", "asterisk"], ["sources", "Sign-in sources", "/settings/auth-sources", "diagram-2"]]],
+  ["C", "Integrations", "plug", [["integrations", "SATOM & devices", "/settings/integrations", "plug"], ["veyrs", "VEYRS · CVE source", "/settings/integrations/veyrs", "shield-check"]]],
+  ["D", "Lab & engines", "cpu", [["lab", "Lab devices", "/settings/lab", "hdd-network"]]],
+  ["E", "AI", "stars", [["ai", "Providers & data policy", "/settings/ai", "stars"], ["agents", "Agents & skills", "/settings/ai/agents", "robot"], ["rag", "Knowledge base (RAG)", "/settings/ai/knowledge", "database"], ["chat", "ATLAS chat", "/settings/ai/chat", "chat-dots"]]],
+  ["F", "Release", "patch-check", [["signing", "Package signing keys", "/settings/signing", "patch-check"]]]
+] %}
+<aside class="f-settings-nav" aria-label="Settings menu">
+  <div class="f-settings-title"><i class="bi bi-gear" aria-hidden="true"></i> Settings</div>
+  {% for g in groups %}
+  {% set ns = namespace(active=false) %}{% for it in g[3] %}{% if it[0] == section %}{% set ns.active = true %}{% endif %}{% endfor %}
+  <details class="f-dgroup" data-group="{{ g[1] }}" {% if ns.active %}data-active open{% endif %}>
+    <summary><span class="f-dgroup-idx" aria-hidden="true">{{ g[0] }}</span><i class="bi bi-{{ g[2] }}" aria-hidden="true"></i><span class="f-dgroup-t">{{ g[1] }}</span><span class="f-dgroup-n">{{ g[3]|length }}</span><i class="bi bi-chevron-down f-chev" aria-hidden="true"></i></summary>
+    <div class="f-dgroup-items">{% for it in g[3] %}<a href="{{ it[2] }}" class="{{ 'active' if section == it[0] }}" {% if section == it[0] %}aria-current="page"{% endif %}><i class="bi bi-{{ it[3] }}" aria-hidden="true"></i>{{ it[1] }}</a>{% endfor %}</div>
+  </details>
+  {% endfor %}
+</aside>

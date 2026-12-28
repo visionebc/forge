@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "sigs" %}
+{% block title %}Run {{ r.id|short }}{% endblock %}
+{% block content %}
+{% if r.status in ["queued","running"] %}<div data-autorefresh="3"></div>{% endif %}
+<p class="small"><a href="/signatures/{{ r.signature_id }}">← {{ r.slug }}</a></p>
+<h1>Validation run <span class="mono">{{ r.id|short }}</span> {{ m.state(r.status) }}</h1>
+<p class="muted small">{{ r.slug }} v{{ r.version }} · engine {{ r.engine }} {% if r.engine_image %}· image <span class="mono">{{ r.engine_image }}</span> {% endif %}{% if r.image_id %}(<span class="mono">{{ r.image_id[:19] }}</span>){% endif %} · requested by {{ r.username }} · {{ r.created_at|ts }}{% if r.finished_at %} → {{ r.finished_at|ts }}{% endif %}</p>
+{% if r.status in ["queued","running"] %}<div class="flash">Running… this page refreshes itself.</div>{% endif %}
+{% if r.error %}<div class="badbox"><b>Error</b><pre>{{ r.error }}</pre></div>{% endif %}
+{% if r.summary.basis %}<section class="f-card"><h2>What was checked</h2><ul>{% for b in r.summary.basis %}<li>{{ b }}</li>{% endfor %}</ul></section>{% endif %}
+{% if r.summary.n %}
+<div class="f-grid k">
+  {% for k, l in [["tp","True positives"],["tn","True negatives"],["fp","False positives"],["fn_","False negatives"]] %}<div class="f-kpi"><div class="l">{{ l }}</div><div class="v">{{ r.summary[k] }}</div></div>{% endfor %}
+  <div class="f-kpi"><div class="l">Precision</div><div class="v">{{ r.summary.precision|pct if r.summary.precision is not none else "n/a" }}</div></div>
+  <div class="f-kpi"><div class="l">Recall</div><div class="v">{{ r.summary.recall|pct if r.summary.recall is not none else "n/a" }}</div></div>
+  <div class="f-kpi"><div class="l">F1</div><div class="v">{{ r.summary.f1|round(3) if r.summary.f1 is not none else "n/a" }}</div></div>
+  <div class="f-kpi"><div class="l">Latency p50 / p95 / max</div><div class="v small">{{ r.summary.p50_ms|round(2) }} / {{ r.summary.p95_ms|round(2) }} / {{ r.summary.max_ms|round(2) }} ms</div><div class="d">measured per request, n={{ r.summary.n }}</div></div>
+</div>
+{% if r.summary.parser_rejected %}<div class="warnbox small">{{ r.summary.parser_rejected }} case(s) were rejected by the lab's front HTTP parser (HTTP 400) before the WAF phase. They were NOT evaluated and are excluded from the metrics: rewrite them so the engine can see them (e.g. a path that does not climb above the document root).</div>{% endif %}
+<p class="muted small">Sample size {{ r.summary.n }}: small corpora give coarse precision/recall: treat them as regression checks, not statistical estimates.</p>
+{% endif %}
+<section class="f-card"><h2>Per-case evidence</h2>
+<div class="f-scroll"><table class="f-table"><thead><tr><th>Case</th><th>Where</th><th>Kind</th><th>Expected</th><th>HTTP</th><th>Outcome</th><th>ms</th></tr></thead><tbody>
+{% for e in r.evidence %}<tr><td>{{ e.name }}</td><td class="small">{{ e.where or r.engine }}</td><td>{{ e.kind }}</td><td>{{ "block" if e.expect_block else "allow" }}</td><td class="mono">{{ e.http_code }}{% if e.without is defined %} <span class="muted">(without: {{ e.without }})</span>{% endif %}</td>
+<td>{% if e.outcome in ["TP","TN"] %}<span class="badge-f b-ok">{{ e.outcome }}</span>{% elif e.outcome == "NOT_JUDGED" %}<span class="badge-f b-warn" title="{{ e.note }}">not judged ({{ e.note }})</span>{% elif e.outcome == "PARSER_REJECTED" %}<span class="badge-f b-warn" title="{{ e.note }}">not evaluated (parser 400)</span>{% else %}<span class="badge-f b-bad">{{ e.outcome }}</span>{% endif %}</td><td class="mono">{{ e.ms }}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">No evidence (run not finished or errored).</td></tr>{% endfor %}</tbody></table></div></section>
+{% if r.rule_text %}<section class="f-card"><h2>Exact rule under test</h2><pre>{{ r.rule_text }}</pre></section>{% endif %}
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "settings/_base.html" %}
+{% block title %}AI providers · Settings{% endblock %}
+{% block settings %}
+<h1>AI providers &amp; data policy</h1>
+<p class="muted">One provider abstraction (Ollama native, any OpenAI-compatible endpoint, Anthropic Messages). Agents, their skills, tasks and usage: <a href="/settings/ai/agents">Settings › AI › Agents &amp; skills</a>.</p>
+<div class="f-grid two">
+<section class="f-card"><h2>Providers</h2>
+  {% for p in providers %}<div style="border-bottom:1px solid var(--f-border);padding:.6rem 0">
+    <div><b>{{ p.name }}</b> {% if p.is_default %}<span class="badge-f b-brand">default</span>{% endif %} {% if p.hosted %}<span class="badge-f b-warn"><i class="bi bi-cloud" aria-hidden="true"></i>hosted</span>{% else %}<span class="badge-f b-ok"><i class="bi bi-hdd" aria-hidden="true"></i>self-hosted</span>{% endif %}
+      <div class="muted small">{{ p.kind }} · <span class="mono">{{ p.base_url }}</span> · model <span class="mono">{{ p.model }}</span> · {% if p.token_url %}OAuth 2.0 client <span class="mono">{{ p.client_id }}</span>, secret{% else %}key{% endif %} {{ "stored (encrypted)" if p.has_key else "none" }} · timeout {{ p.timeout_s }} s</div>
+      <div class="small">last OK {{ p.last_ok_at|ts if p.last_ok_at else "never" }}{% if p.last_error %} · <span style="color:var(--f-bad)">{{ p.last_error }}</span>{% endif %}</div>
+      {% if p.capabilities.models is defined %}<details><summary class="small">Capability matrix (from last test)</summary><pre>{{ p.capabilities|tojson_pretty }}</pre></details>{% endif %}</div>
+    <div class="f-actions">
+      <form method="post" action="/settings/ai/providers/{{ p.id }}/test" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f">Test</button></form>
+      {% if not p.is_default %}<form method="post" action="/settings/ai/providers/{{ p.id }}/default" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f">Make default</button></form>{% endif %}
+      <form method="post" action="/settings/ai/providers/{{ p.id }}/delete" class="inline" data-confirm="Delete provider {{ p.name }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f danger" aria-label="Delete {{ p.name }}"><i class="bi bi-trash" aria-hidden="true"></i></button></form></div>
+  </div>{% else %}<div class="f-empty">No provider configured.</div>{% endfor %}
+  <details style="margin-top:.6rem"><summary>Add provider</summary>
+  <form method="post" action="/settings/ai/providers"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row-f"><div><label class="f" for="pn">Name</label><input class="form-f" id="pn" name="name" required></div>
+      <div><label class="f" for="pk">Kind</label><select class="form-f" id="pk" name="kind"><option value="ollama">Ollama (native)</option><option value="openai">OpenAI-compatible (OpenAI, vLLM, LocalAI…)</option><option value="anthropic">Anthropic</option></select></div></div>
+    <div class="row-f"><div style="flex:2 1 260px"><label class="f" for="pb">Base URL</label><input class="form-f mono" id="pb" name="base_url" placeholder="http://10.20.30.34:11434" aria-describedby="pbh" required></div><div><label class="f" for="pm">Model</label><input class="form-f mono" id="pm" name="model" required></div></div>
+    <p class="muted small" id="pbh">OpenAI-compatible: the server address (FORGE adds <span class="mono">/v1/chat/completions</span>) or the full endpoint URL of the gateway. If it answers 404, <b>Test</b> looks for the right path on the same host and saves it.</p>
+    <div class="row-f"><div><label class="f" for="pkey">API key or client secret (encrypted at rest)</label><input class="form-f" id="pkey" name="api_key" type="password" autocomplete="off"></div><div><label class="f" for="pt">Timeout (s)</label><input class="form-f" id="pt" name="timeout_s" value="180"></div>
+      <div style="flex:0 0 auto"><label class="f"><input type="checkbox" name="hosted"> hosted (data leaves your network)</label></div></div>
+    <details><summary class="small">The gateway gives a client ID and a secret (OAuth 2.0 client credentials)</summary>
+      <div class="row-f"><div style="flex:2 1 260px"><label class="f" for="ptu">Token URL</label><input class="form-f mono" id="ptu" name="token_url" placeholder="https://auth.example.com/realms/main/protocol/openid-connect/token"></div>
+        <div><label class="f" for="pci">Client ID</label><input class="form-f mono" id="pci" name="client_id" autocomplete="off"></div><div><label class="f" for="psc">Scope (optional)</label><input class="form-f mono" id="psc" name="scope"></div></div>
+      <p class="muted small">Put the client secret in the field above. FORGE signs in, renews the token before it expires and never stores it.</p></details>
+    <div class="f-actions"><button class="btn-f primary">Add</button></div></form></details>
+</section>
+<section class="f-card f-col"><h2>Data policy</h2>
+  <form method="post" action="/settings/ai/policy" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label><input type="checkbox" name="allow_hosted" {% if allow_hosted %}checked{% endif %}> Allow sending (redacted) records to <b>hosted</b> providers</label>
+    <p class="muted small">Off by default: only self-hosted providers run. Context is always redacted (keys, tokens, passwords, private keys) and wrapped as untrusted data before leaving FORGE.</p>
+    <div class="f-actions f-push"><button class="btn-f">Save policy</button></div></form>
+</section>
+</div>
+{% endblock %}

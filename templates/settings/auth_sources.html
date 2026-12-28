@@ -1,0 +1,91 @@
+{% extends "settings/_base.html" %}
+{% block title %}Sign-in sources · Settings{% endblock %}
+{% block settings %}
+{% macro pos(name, order) -%}{% for o in order %}{% if o == name %}{{ loop.index }}{% endif %}{% endfor %}{%- endmacro %}
+{% macro dirform(which, c, order, title, ad, csrf) %}
+<section class="f-card" id="{{ which }}">
+  <h2><i class="bi bi-{{ 'microsoft' if ad else 'diagram-2' }}" aria-hidden="true"></i> {{ title }} {% if which in order %}<span class="badge-f b-ok">enabled · #{{ pos(which, order) }}</span>{% else %}<span class="badge-f b-neutral">off</span>{% endif %}</h2>
+  <form method="post" action="/settings/auth-sources"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="which" value="{{ which }}">
+    <div class="row-f">
+      <div style="flex:2 1 12rem"><label class="f" for="{{ which }}-h">Host</label><input class="form-f" id="{{ which }}-h" name="host" value="{{ c.host }}" placeholder="{{ 'dc01.corp.example' if ad else 'ldap.example.com' }}"></div>
+      <div style="flex:0 0 6rem"><label class="f" for="{{ which }}-p">Port</label><input class="form-f" id="{{ which }}-p" name="port" value="{{ c.port or '' }}" placeholder="389 / 636" inputmode="numeric"></div>
+    </div>
+    <label class="f-check"><input type="checkbox" name="use_ssl" {% if c.use_ssl %}checked{% endif %}><span>LDAPS (TLS from the start, port 636)</span></label>
+    <label class="f-check"><input type="checkbox" name="start_tls" {% if c.start_tls %}checked{% endif %}><span>StartTLS on 389</span></label>
+    <label class="f-check"><input type="checkbox" name="tls_verify" {% if c.tls_verify or not c.host %}checked{% endif %}><span>Verify the server certificate (public roots + <a href="/settings/trust-store">Trust store</a>)</span></label>
+    {% if c.host and not c.tls_verify %}<p class="small"><span class="badge-f b-warn">not verified</span> Anyone who can answer as {{ c.host }} receives the passwords typed here. Import its CA in the Trust store and tick the box.</p>{% endif %}
+    {% if c.host and not c.use_ssl and not c.start_tls %}<p class="small"><span class="badge-f b-warn">no TLS</span> Passwords travel to {{ c.host }} in clear text. Use LDAPS or StartTLS.</p>{% endif %}
+    {% if ad %}
+    <div class="row-f"><div><label class="f" for="{{ which }}-dm">Domain (UPN suffix)</label><input class="form-f" id="{{ which }}-dm" name="domain" value="{{ c.domain }}" placeholder="corp.example"></div>
+      <div><label class="f" for="{{ which }}-ua">User attribute</label><input class="form-f mono" id="{{ which }}-ua" name="user_attr" value="{{ c.user_attr }}" placeholder="sAMAccountName"></div></div>
+    <label class="f" for="{{ which }}-b">Base DN (optional: confirms the account and enables the group filter)</label><input class="form-f mono" id="{{ which }}-b" name="base_dn" value="{{ c.base_dn }}" placeholder="dc=corp,dc=example">
+    {% else %}
+    <div class="row-f"><div><label class="f" for="{{ which }}-bd">Service (bind) DN</label><input class="form-f mono" id="{{ which }}-bd" name="bind_dn" value="{{ c.bind_dn }}" placeholder="cn=forge-svc,ou=svc,dc=example,dc=com"></div>
+      <div><label class="f" for="{{ which }}-bp">Bind password {% if c.bind_password_enc %}<span class="badge-f b-ok">stored</span>{% endif %}</label><input class="form-f" id="{{ which }}-bp" name="bind_password" type="password" autocomplete="new-password" placeholder="{{ 'leave empty to keep' if c.bind_password_enc else '' }}"></div></div>
+    {% if c.bind_password_enc %}<label class="f-check"><input type="checkbox" name="clear_secret"><span>Remove the stored bind password</span></label>{% endif %}
+    <div class="row-f"><div><label class="f" for="{{ which }}-b">Base DN</label><input class="form-f mono" id="{{ which }}-b" name="base_dn" value="{{ c.base_dn }}" placeholder="dc=example,dc=com"></div>
+      <div style="flex:0 0 10rem"><label class="f" for="{{ which }}-ua">User attribute</label><input class="form-f mono" id="{{ which }}-ua" name="user_attr" value="{{ c.user_attr }}" placeholder="uid"></div></div>
+    {% endif %}
+    <label class="f" for="{{ which }}-g">Group filter (optional, ANDed to the user search; used exactly as typed)</label><input class="form-f mono" id="{{ which }}-g" name="group_filter" value="{{ c.group_filter }}" placeholder="(memberOf=cn=forge-users,ou=groups,dc=example,dc=com)">
+    <div class="row-f" style="margin-top:.6rem"><div style="flex:0 0 auto;align-self:end"><label class="f-check"><input type="checkbox" name="enabled" {% if which in order %}checked{% endif %}><span>Enabled</span></label></div>
+      <div style="flex:0 0 7rem"><label class="f" for="{{ which }}-o">Order</label><input class="form-f" id="{{ which }}-o" name="position" type="number" min="1" max="3" value="{{ pos(which, order) or 3 }}"></div>
+    </div>
+    <div class="f-actions"><button class="btn-f primary" type="submit">Save</button></div>
+  </form>
+  <form method="post" action="/settings/auth-sources/test" class="row-f" style="margin-top:.6rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="which" value="{{ which }}">
+    <div><label class="f" for="{{ which }}-tu">Test user (optional)</label><input class="form-f" id="{{ which }}-tu" name="test_user" autocomplete="off"></div>
+    <div><label class="f" for="{{ which }}-tp">Test password</label><input class="form-f" id="{{ which }}-tp" name="test_password" type="password" autocomplete="off"></div>
+    <div class="f-actions"><button class="btn-f" type="submit"><i class="bi bi-plug" aria-hidden="true"></i>Test saved settings</button></div>
+  </form>
+</section>
+{% endmacro %}
+<h1>Sign-in sources</h1>
+<p class="muted">Where FORGE checks passwords, like SATOM: <b>local accounts</b> always, plus LDAP, Active Directory and FortiAuthenticator (RADIUS) in the order below. A user name that is not local is tried against each enabled source in order; the first that accepts creates the account (pinned to that source from then on). A local account is never sent to a directory. Trusted hosts and FORGE two-factor authentication still apply to everyone.</p>
+<p><b>Order now:</b> local → {% if s.order %}{% for o in s.order %}{{ {"ldap": "LDAP", "ad": "Active Directory", "radius": "FortiAuthenticator (RADIUS)"}[o] }}{% if not loop.last %} → {% endif %}{% endfor %}{% else %}<span class="muted">no directory (local accounts only)</span>{% endif %}</p>
+
+<section class="f-card">
+  <h2><i class="bi bi-person-plus" aria-hidden="true"></i> New directory users</h2>
+  <form method="post" action="/settings/auth-sources"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="which" value="general">
+    <label class="f-check"><input type="checkbox" name="require_approval" {% if s.require_approval %}checked{% endif %}><span>Require approval: a first sign-in creates the account <b>disabled</b> until an admin activates it in Users</span></label>
+    <fieldset class="f-perms"><legend class="f">Operator permissions a new directory user starts with <span class="muted">(none = read-only, the SATOM default)</span></legend>
+    {% for p in catalog if not p.admin_only %}<label class="f-check"><input type="checkbox" name="p_{{ p.key }}" {% if p.key in s.default_perms %}checked{% endif %}><span><span class="mono">{{ p.key }}</span><span class="muted small"> — {{ p.label }}</span></span></label>{% endfor %}
+    </fieldset>
+    <div class="f-actions"><button class="btn-f primary" type="submit">Save defaults</button></div>
+  </form>
+</section>
+
+{{ dirform("ad", s.ad, s.order, "Active Directory", true, csrf) }}
+{{ dirform("ldap", s.ldap, s.order, "LDAP", false, csrf) }}
+
+<section class="f-card" id="radius">
+  <h2><i class="bi bi-shield-lock" aria-hidden="true"></i> FortiAuthenticator (RADIUS) {% if "radius" in s.order %}<span class="badge-f b-ok">enabled · #{{ pos("radius", s.order) }}</span>{% else %}<span class="badge-f b-neutral">off</span>{% endif %}</h2>
+  <p class="small muted">PAP Access-Request with Message-Authenticator. On the FortiAuthenticator: Authentication › RADIUS Service › Clients → add FORGE's address with the same shared secret and the user realm/groups allowed. FORGE signs in with the password only: an Access-Challenge (token prompt) is refused — use FORGE two-factor authentication or disable the token challenge for this client.</p>
+  <form method="post" action="/settings/auth-sources"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="which" value="radius">
+    <div class="row-f">
+      <div style="flex:2 1 12rem"><label class="f" for="r-h">Host</label><input class="form-f" id="r-h" name="host" value="{{ s.radius.host }}" placeholder="fac.example.com"></div>
+      <div style="flex:0 0 6rem"><label class="f" for="r-p">Port</label><input class="form-f" id="r-p" name="port" value="{{ s.radius.port or 1812 }}" inputmode="numeric"></div>
+      <div style="flex:0 0 7rem"><label class="f" for="r-t">Timeout (s)</label><input class="form-f" id="r-t" name="timeout_s" value="{{ s.radius.timeout_s or 5 }}" inputmode="numeric"></div>
+    </div>
+    <div class="row-f"><div><label class="f" for="r-s">Shared secret {% if s.radius.secret_enc %}<span class="badge-f b-ok">stored</span>{% endif %}</label><input class="form-f" id="r-s" name="secret" type="password" autocomplete="new-password" placeholder="{{ 'leave empty to keep' if s.radius.secret_enc else '' }}"></div>
+      <div><label class="f" for="r-n">NAS-Identifier</label><input class="form-f" id="r-n" name="nas_id" value="{{ s.radius.nas_id or 'forge' }}"></div></div>
+    {% if s.radius.secret_enc %}<label class="f-check"><input type="checkbox" name="clear_secret"><span>Remove the stored secret</span></label>{% endif %}
+    <div class="row-f" style="margin-top:.6rem"><div style="flex:0 0 auto;align-self:end"><label class="f-check"><input type="checkbox" name="enabled" {% if "radius" in s.order %}checked{% endif %}><span>Enabled</span></label></div>
+      <div style="flex:0 0 7rem"><label class="f" for="r-o">Order</label><input class="form-f" id="r-o" name="position" type="number" min="1" max="3" value="{{ pos('radius', s.order) or 3 }}"></div>
+    </div>
+    <div class="f-actions"><button class="btn-f primary" type="submit">Save</button></div>
+  </form>
+  <form method="post" action="/settings/auth-sources/test" class="row-f" style="margin-top:.6rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="which" value="radius">
+    <div><label class="f" for="r-tu">Test user</label><input class="form-f" id="r-tu" name="test_user" autocomplete="off" required></div>
+    <div><label class="f" for="r-tp">Test password</label><input class="form-f" id="r-tp" name="test_password" type="password" autocomplete="off" required></div>
+    <div class="f-actions"><button class="btn-f" type="submit"><i class="bi bi-plug" aria-hidden="true"></i>Test saved settings</button></div>
+  </form>
+</section>
+
+<section class="f-card">
+  <h2>Directory accounts <span class="badge-f b-neutral">{{ users|length }}</span></h2>
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>User</th><th>Source</th><th>Status</th><th>First seen</th><th>Last sign-in</th></tr></thead><tbody>
+  {% for u in users %}<tr><td class="mono">{{ u.username }}</td><td>{{ u.auth_source }}</td><td>{% if u.active %}<span class="badge-f b-ok">active</span>{% else %}<span class="badge-f b-warn">{{ "awaiting approval" if not u.last_login_at else "disabled" }}</span>{% endif %}</td><td class="small">{{ u.created_at|ts }}</td><td class="small">{{ u.last_login_at|ts if u.last_login_at else "never" }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No directory user has signed in yet.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small muted">Approve, set level and permissions, or deactivate in <a href="/settings/users">Users</a>.</p>
+</section>
+{% endblock %}

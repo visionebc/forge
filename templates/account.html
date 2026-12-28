@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% set active = "account" %}
+{% block title %}Profile{% endblock %}
+{% block content %}
+<h1>Profile</h1>
+<p class="muted"><span class="mono">{{ me.username }}</span> · level <span class="badge-f b-brand">{{ me.role }}</span>{% if me.is_admin %} · <a href="/settings/users">manage users in Settings</a>{% endif %}</p>
+{% if new_token %}<div class="okbox"><b>New API token — shown once.</b> Store it now; FORGE keeps only its hash.<pre id="tok">{{ new_token }}</pre><button class="btn-f" data-copy="tok" type="button">Copy</button></div>{% endif %}
+<div class="f-grid two">
+  {% if auth_source != "local" %}<section class="f-card"><h2>My password</h2><p class="muted">You sign in through <b>{{ auth_label }}</b>: your password lives in the directory and is changed there.</p></section>
+  {% else %}<form class="f-card" method="post" action="/account/password"><h2>Change my password</h2><input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if pw.expires %}<p class="small {{ 'warnbox' if pw.warn else 'muted' }}">Your password expires on {{ pw.expires }}.</p>{% endif %}
+    <label class="f" for="cp">Current password</label><input class="form-f" id="cp" name="current" type="password" autocomplete="current-password" required>
+    <label class="f" for="np">New password</label><input class="form-f" id="np" name="new" type="password" autocomplete="new-password" minlength="12" required>
+    <p class="small muted" style="margin:.3rem 0 0">Password policy: {{ rules|join("; ") }}.</p>
+    <button class="btn-f primary" style="margin-top:.6rem">Change (signs out all my sessions)</button></form>{% endif %}
+  <section class="f-card"><h2>My permissions</h2>
+    {% if perms %}<ul class="small" style="margin:0;padding-left:1.1rem">{% for p in perms %}<li><span class="mono">{{ p.key }}</span> <span class="muted">— {{ p.label }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="muted">Read-only: you can see everything but change nothing. An admin grants permissions in Settings › Users.</p>{% endif %}
+  </section>
+</div>
+<section class="f-card" id="2fa"><h2><i class="bi bi-shield-lock" aria-hidden="true"></i> Two-factor authentication</h2>
+  {% if mfa.enabled %}
+    <p><span class="badge-f b-ok"><i class="bi bi-check-circle" aria-hidden="true"></i>on</span> Signing in asks for a 6-digit code from your authenticator app after the password.</p>
+    <form method="post" action="/account/2fa/disable" class="row-f" data-confirm="Turn off two-factor authentication?"><input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if auth_source == "local" %}<div><label class="f" for="dcp">Current password</label><input class="form-f" id="dcp" name="current" type="password" autocomplete="current-password" required></div>{% endif %}
+      <div><label class="f" for="dcc">Current code</label><input class="form-f mono" id="dcc" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></div>
+      <div style="flex:0 0 auto"><button class="btn-f danger" type="submit">Turn off</button></div></form>
+  {% elif mfa.setup %}
+    <p>1. Scan the code with an authenticator app (FortiToken Mobile, Google/Microsoft Authenticator, 1Password, Aegis…) or type the key. 2. Enter the 6-digit code it shows.</p>
+    <div class="row-f" style="align-items:flex-start">
+      <div class="f-qr" style="flex:0 0 auto">{{ mfa.setup.qr|safe }}</div>
+      <div><label class="f">Key (base32, time-based, SHA-1, 6 digits, 30 s)</label><pre id="totpkey" class="mono">{{ mfa.setup.key }}</pre><button class="btn-f" data-copy="totpkey" type="button">Copy key</button>
+        <form method="post" action="/account/2fa/enable" class="row-f" style="margin-top:.8rem"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <div><label class="f" for="ec">Code from the app</label><input class="form-f mono" id="ec" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></div>
+          <div style="flex:0 0 auto"><button class="btn-f primary" type="submit">Turn on</button></div></form>
+        <form method="post" action="/account/2fa/disable" style="margin-top:.4rem"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f" type="submit">Cancel setup</button></form></div>
+    </div>
+  {% else %}
+    <p><span class="badge-f b-warn"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>off</span> Only your password protects this account.</p>
+    <form method="post" action="/account/2fa/setup"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f primary" type="submit"><i class="bi bi-phone" aria-hidden="true"></i>Set up two-factor authentication</button></form>
+  {% endif %}
+  <p class="muted small" style="margin-top:.6rem">Trusted hosts for this account: {% if trusted_hosts %}<span class="mono">{{ trusted_hosts|join(", ") }}</span>{% else %}any source{% endif %}{% if me.is_admin %} · <a href="/settings/trusted-hosts">Settings › Trusted hosts</a>{% endif %}.</p>
+</section>
+<section class="f-card"><h2>My API tokens</h2>
+  <p class="muted small">Bearer tokens for /api/v1 (<a href="/api/v1/openapi.json">OpenAPI</a>). A write-scoped token carries your permissions; a read token carries none.</p>
+  <form method="post" action="/account/tokens" class="row-f"><input type="hidden" name="csrf" value="{{ csrf }}"><div><label class="f" for="tn">Name</label><input class="form-f" id="tn" name="name" required></div>
+    <div style="flex:0 0 7rem"><label class="f" for="td">Expires in (days)</label><input class="form-f" id="td" name="days" type="number" min="1" max="3650" value="365" required></div>
+    {% if perms %}<div style="flex:0 0 auto"><label class="f"><input type="checkbox" name="write"> write scope</label></div>{% endif %}<div style="flex:0 0 auto"><button class="btn-f">Create</button></div></form>
+  <div class="f-scroll"><table class="f-table" style="margin-top:.6rem"><thead><tr><th>Id</th><th>Name</th><th>Scopes</th><th>Expires</th><th>Last used</th><th></th></tr></thead><tbody>
+  {% for t in tokens %}<tr><td class="mono small">{{ t.id }}</td><td>{{ t.name }}</td><td>{{ t.scopes|join(",") }}</td><td class="small">{% if t.expires_at %}{{ t.expires_at|ts }}{% if t.expired %} <span class="badge-f b-bad">expired</span>{% endif %}{% else %}never{% endif %}</td><td class="small">{{ t.last_used_at|ts if t.last_used_at else "never" }}</td>
+    <td>{% if t.revoked_at %}<span class="badge-f b-neutral">revoked</span>{% else %}<form method="post" action="/account/tokens/{{ t.id }}/revoke" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f danger">Revoke</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No tokens.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

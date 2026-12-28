@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "corpus" %}
+{% block title %}Test corpus{% endblock %}
+{% block content %}
+<h1>Test corpus</h1>
+<p class="muted">The <b>benign-baseline</b> corpus (FORGE-provided, author “seed”) runs against every signature to catch false positives. Signature-specific cases are managed on each signature page.</p>
+<form method="get" action="/corpus" role="search" data-autosubmit>
+<div class="row-f"><p class="muted small" style="margin:0">{{ rows|length }} test cases · filter each column in the table header</p>
+  <div class="f-actions">{% if qs %}<a class="btn-f" href="/corpus">Clear filters</a>{% endif %}<button class="btn-f">Filter</button></div></div>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Corpus</th><th>Signature</th><th>Name</th><th>Kind</th><th>Request</th><th>Expect</th><th>Author</th></tr>
+<tr class="f-colf"><th>{{ m.colsel("f_corpus", "corpus", vals.corpus, q.f_corpus) }}</th><th>{{ m.colsel("f_sig", "signature", [["-","— none"]] + vals.sig, q.f_sig) }}</th>
+  <th>{{ m.coltext("f_name", "name", q.f_name) }}</th><th>{{ m.colsel("f_kind", "kind", vals.kind, q.f_kind) }}</th><th>{{ m.coltext("f_req", "request", q.f_req) }}</th>
+  <th>{{ m.colsel("f_expect", "expected result", ["block","allow"], q.f_expect) }}</th><th>{{ m.colsel("f_author", "author", vals.author, q.f_author) }}</th></tr></thead><tbody>
+{% for c in rows %}<tr><td>{{ c.corpus }}</td><td>{% if c.slug %}<a href="/signatures/{{ c.sig_id }}">{{ c.slug }}</a>{% else %}—{% endif %}</td><td>{{ c.name }}</td><td>{{ c.kind }}</td>
+<td class="mono small">{{ c.method }} {{ c.path }}{% if c.query %}?{{ c.query }}{% endif %}{% if c.body %}<br>body: {{ c.body[:100] }}{% endif %}</td>
+<td>{% if c.expect_block %}<span class="badge-f b-bad">block</span>{% else %}<span class="badge-f b-ok">allow</span>{% endif %}</td><td class="small">{{ c.author_kind }}</td></tr>{% else %}<tr><td colspan="7"><div class="f-empty">No test cases match.</div></td></tr>{% endfor %}
+</tbody></table></div>
+</form>
+{% endblock %}

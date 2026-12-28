@@ -1,0 +1,23 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Background processes{% endblock %}
+{% block crumbs %} › Background processes{% endblock %}
+{% block doc %}
+<h1>Background processes, scheduler &amp; services</h1>
+<p class="muted">Everything that runs without a user click. Narrative and sequence diagrams: <a href="/docs/FORGE_EXECUTION_FLOW">Execution flow</a>.</p>
+<pre class="mermaid">graph LR
+  S[systemd forge.service] --> M[forge serve]
+  M --> H[HTTP router]
+  M --> W[job workers jobs::start]
+  W --> Q[(jobs table)]
+  H -->|enqueue| Q
+  SC[scheduler loop] -->|enqueue_once| Q
+  P[forge-updater.path] -->|request json| U[forge-updater.service: forge update-run as root]
+  U -->|restart| S
+</pre>
+<section class="f-card" id="units"><h2>systemd units (deployment/)</h2>{% for u in units %}<details><summary class="mono">{{ u.name }}</summary><pre class="small">{{ u.content }}</pre></details>{% endfor %}</section>
+<section class="f-card f-scroll" id="jobs"><h2>Job kinds (persisted queue)</h2><table class="f-table"><thead><tr><th>Kind</th><th>Dispatched to</th><th>Enqueued by</th><th>jobs.rs line</th></tr></thead><tbody>
+{% for k in kinds %}<tr><td class="mono">{{ k.kind }}</td><td class="mono small">{{ k.handler }}</td><td class="small">{% for e in k.enqueued_by %}{{ d.fnlink(e.id, e.name) }}{{ ", " if not loop.last }}{% else %}—{% endfor %}</td><td>{{ d.src("crates/forge-server/src/jobs.rs", k.line) }}</td></tr>{% endfor %}</tbody></table></section>
+<section class="f-card f-scroll" id="workers"><h2>Worker &amp; scheduler functions</h2><table class="f-table"><thead><tr><th>Function</th><th>Location</th><th>Purpose</th><th>Tested</th></tr></thead><tbody>
+{% for r in workers %}<tr><td>{{ d.fnlink(r.id, r.name) }}</td><td>{{ d.src(r.file, r.line, r.end) }}</td><td class="small">{{ r.purpose }}</td><td>{{ d.tested(r.tested) }}</td></tr>{% endfor %}</tbody></table></section>
+<section class="f-card f-scroll"><h2>Live job history (this instance)</h2><table class="f-table small"><thead><tr><th>Kind</th><th>Status</th><th>Count</th><th>Last update</th></tr></thead><tbody>{% for r in recent %}<tr><td class="mono">{{ r.kind }}</td><td>{{ r.status }}</td><td>{{ r.n }}</td><td>{{ r.last|ts }}</td></tr>{% endfor %}</tbody></table></section>
+{% endblock %}

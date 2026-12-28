@@ -1,0 +1,122 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}{{ f.name }} · function{% endblock %}
+{% block crumbs %} › <a href="{{ '/docs/dev/tests' if f.test_attr else '/docs/dev/functions' }}">{{ "Tests" if f.test_attr else "Functions" }}</a> › <a href="/docs/dev/module?name={{ (f.crate_name ~ '/' ~ f.module)|urlencode }}">{{ f.crate_name }}/{{ f.module }}</a> › {{ f.name }}{% endblock %}
+{% block doc %}
+<h1 class="mono" style="font-size:1.25rem">{% if f.owner %}{{ f.owner }}::{% endif %}{{ f.name }}</h1>
+<p>{{ d.docst(status) }} {% if f.test_attr %}{{ d.result(result.status if result else none) }}{% else %}{{ d.tested("direct" if f.tests_direct else ("indirect" if f.tests_indirect else ("test code" if f.test_code else "none"))) }}{% endif %} <span class="badge-f b-neutral">{{ f.kind }}</span>{% if cov %} <span class="badge-f {{ 'b-ok' if cov.covered == cov.total else ('b-warn' if cov.covered else 'b-bad') }}" title="executed lines in the last coverage run ({{ cov.at }})"><i class="bi bi-pie-chart" aria-hidden="true"></i>{{ cov.covered }}/{{ cov.total }} lines executed</span>{% endif %}</p>
+{% if status == "stale" %}<div class="warnbox small">The code changed after this analysis was written (hash {{ note.hash }} → {{ f.hash }}). The extracted facts below are current; re-check the narrative.</div>{% endif %}
+
+<div class="f-grid two">
+<section class="f-card"><h2>Identification</h2>
+<table class="f-table"><tbody>
+  <tr><th>Function</th><td class="mono">{{ f.name }}</td></tr>
+  <tr><th>File</th><td>{{ d.src(f.file, f.line, f.end) }} (lines {{ f.line }}–{{ f.end }}, {{ f.lines }} lines)</td></tr>
+  <tr><th>Module</th><td><a href="/docs/dev/module?name={{ (f.crate_name ~ '/' ~ f.module)|urlencode }}">{{ f.crate_name }}/{{ f.module }}</a></td></tr>
+  <tr><th>Owner type</th><td class="mono">{{ f.owner or "— (free function)" }}</td></tr>
+  <tr><th>Language</th><td>Rust (edition 2024)</td></tr>
+  <tr><th>Visibility</th><td>{{ f.visibility }}</td></tr>
+  <tr><th>Type</th><td>{{ f.kind }}{% if f.is_async %} · async{% endif %}{% if f.test_attr %} · {{ f.test_attr }}{% endif %}</td></tr>
+  <tr><th>Id</th><td class="mono small">{{ f.id }}</td></tr>
+  <tr><th>Body hash</th><td class="mono small">{{ f.hash }}</td></tr>
+</tbody></table>
+<pre class="small">{{ f.signature }}</pre>
+{% if f.doc %}<p class="small muted">Doc comment: {{ f.doc }}</p>{% endif %}
+</section>
+<section class="f-card"><h2>Description</h2>
+{% if note %}
+  <p><b>{{ note.purpose }}</b></p>
+  {% if note.explanation %}<p>{{ note.explanation }}</p>{% endif %}
+  {% if note.why %}<p><b>Why it exists:</b> {{ note.why }}</p>{% endif %}
+  {% if note.notes %}<p class="small"><b>Notes:</b> {{ note.notes }}</p>{% endif %}
+{% else %}<div class="f-empty">No human analysis yet — only the extracted facts below. (Listed on <a href="/docs/dev/status">Documentation status</a>.)</div>{% endif %}
+</section>
+</div>
+
+{% if f.test_attr %}
+<section class="f-card"><h2>Test documentation</h2>
+<table class="f-table"><tbody>
+  <tr><th>Test id</th><td class="mono small">{{ f.id }}</td></tr>
+  <tr><th>Framework</th><td>Rust built-in test harness ({{ f.test_attr }}), run by <code>cargo test</code> via <code>scripts/run-tests.sh</code></td></tr>
+  {% if note and note.category %}<tr><th>Category</th><td>{% for c in note.category %}<span class="badge-f b-info">{{ c }}</span> {% endfor %}</td></tr>{% endif %}
+  {% if note and note.preconditions %}<tr><th>Preconditions</th><td>{{ note.preconditions }}</td></tr>{% endif %}
+  {% if note and note.steps %}<tr><th>Steps</th><td><ol class="small" style="margin:0;padding-left:1.2rem">{% for s in note.steps %}<li>{{ s }}</li>{% endfor %}</ol></td></tr>{% endif %}
+  {% if note and note.expected %}<tr><th>Expected</th><td>{{ note.expected }}</td></tr>{% endif %}
+  {% if note and note.cleanup %}<tr><th>Cleanup</th><td>{{ note.cleanup }}</td></tr>{% endif %}
+  <tr><th>Endpoints hit</th><td class="mono small">{{ f.hits|join(", ") or "—" }}</td></tr>
+  <tr><th>Execution status</th><td>{{ d.result(result.status if result else none) }}{% if result %} · last run {{ result.at }} · log <span class="mono small">{{ result.log }}</span>{% endif %} · per-test duration: not reported by stable <code>cargo test</code></td></tr>
+  {% if result and result.message %}<tr><th>Failure output</th><td><pre class="small">{{ result.message }}</pre></td></tr>{% endif %}
+</tbody></table>
+<h3 style="margin-top:.8rem">Assertions ({{ f.assertions|length }})</h3>
+{% for a in f.assertions %}<div class="mono small">{{ a }}</div>{% else %}<p class="muted small">No assert! macros (the test passes by not panicking).</p>{% endfor %}
+<h3 style="margin-top:.8rem">Production functions exercised</h3>
+<p class="small muted">Static: functions this test calls or whose HTTP endpoint it hits (direct), plus everything they call (indirect).</p>
+<div class="f-grid two"><div><h3>Direct ({{ ex_direct|length }})</h3>{% for c in ex_direct %}<div>{{ d.fnlink(c.id, c.name) }} <span class="small muted">{{ c.file }}</span></div>{% else %}<p class="muted small">—</p>{% endfor %}</div>
+<div><h3>Indirect ({{ ex_indirect|length }})</h3>{% for c in ex_indirect %}<span>{{ d.fnlink(c.id, c.name) }}</span>{{ " · " if not loop.last }}{% else %}<p class="muted small">—</p>{% endfor %}</div></div>
+</section>
+{% endif %}
+
+<div class="f-grid two">
+<section class="f-card"><h2>Inputs</h2>
+  {% if f.params %}<table class="f-table"><thead><tr><th>Parameter</th><th>Type</th></tr></thead><tbody>{% for p in f.params %}<tr><td class="mono">{{ p.name }}</td><td class="mono small">{{ p.ty }}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="muted small">No parameters.</p>{% endif %}
+  {% if note and note.inputs %}<p class="small" style="margin-top:.5rem"><b>Validation &amp; format:</b> {{ note.inputs }}</p>{% endif %}
+  <p class="muted small">Rust parameters have no defaults; optional values are typed <code>Option&lt;…&gt;</code>. Axum extractors (State, CookieJar, Path, Query, Form, Bytes) are filled from the request.</p>
+</section>
+<section class="f-card"><h2>Outputs</h2>
+  <p><b>Return type:</b> <span class="mono">{{ f.ret or "() (none)" }}</span>{% if f.ret == "R" %} = <span class="mono small">Result&lt;Response, AppError&gt;</span>{% endif %}</p>
+  {% if note and note.outputs %}<p class="small">{{ note.outputs }}</p>{% endif %}
+  {% if note and note.errors %}<p class="small"><b>Errors:</b> {{ note.errors }}</p>{% endif %}
+  <p class="small muted">Error sites: {{ f.errors.question_mark }} <code>?</code> · {{ f.errors.bail }} bail! · {{ f.errors.app_error }} AppError · {{ f.errors.unwrap }} unwrap() · {{ f.errors.expect }} expect() · {{ f.errors.panic }} panic!</p>
+</section>
+</div>
+
+<section class="f-card"><h2>Relationships</h2>
+<pre class="mermaid">{{ graph }}</pre>
+<div class="f-grid two" style="margin-top:.6rem">
+  <div><h3>Called by ({{ called_by|length }})</h3>{% for c in called_by %}<div>{{ d.fnlink(c.id, c.name) }} <span class="small muted">{{ c.file }}:{{ c.line }}</span></div>{% else %}<p class="muted small">No resolved caller{% if f.kind == "HTTP handler" %} — invoked by the router: {{ f.endpoints|join(", ") }}{% endif %}.</p>{% endfor %}</div>
+  <div><h3>Calls ({{ calls|length }})</h3>{% for c in calls %}<div>{{ d.fnlink(c.id, c.name) }} <span class="small muted">{{ c.file }}:{{ c.line }}</span></div>{% else %}<p class="muted small">No calls into FORGE code (library / std calls only).</p>{% endfor %}
+    {% if f.calls_unresolved %}<p class="small muted">Ambiguous (several candidates, not linked): {{ f.calls_unresolved|join(", ") }}</p>{% endif %}</div>
+  <div><h3>Indirect dependencies (depth 2)</h3>{% for c in indirect %}<span>{{ d.fnlink(c.id, c.name) }}</span>{{ " · " if not loop.last }}{% else %}<p class="muted small">—</p>{% endfor %}</div>
+  <div><h3>Related (same file / type)</h3>{% for c in related %}<span>{{ d.fnlink(c.id, c.name) }}</span>{{ " · " if not loop.last }}{% else %}<p class="muted small">—</p>{% endfor %}</div>
+</div>
+<p class="muted small">Resolution is textual (no compiler): method calls on common names and trait dispatch are not linked; closures are part of their enclosing function.</p>
+</section>
+
+<div class="f-grid two">
+<section class="f-card"><h2>Database operations</h2>
+  <p class="small"><b>Reads:</b> {% for t in f.tables_read %}<a href="/docs/dev/table?name={{ t }}" class="mono">{{ t }}</a>{{ ", " if not loop.last }}{% else %}—{% endfor %}<br>
+  <b>Writes:</b> {% for t in f.tables_written %}<a href="/docs/dev/table?name={{ t }}" class="mono">{{ t }}</a>{{ ", " if not loop.last }}{% else %}—{% endfor %}<br>
+  <b>Transaction:</b> {{ "yes (begin/commit in body)" if f.transaction else "no explicit transaction" }}{% if migrations %}<br><b>Migrations:</b> {{ migrations|join(", ") }}{% endif %}</p>
+  {% for q in f.sql %}<details><summary class="small"><span class="badge-f b-info">{{ q.op }}</span></summary><pre class="small">{{ q.sql }}</pre></details>{% else %}<p class="muted small">No SQL in this function.</p>{% endfor %}
+</section>
+<section class="f-card"><h2>Security</h2>
+  {% for p in f.permissions %}<div class="small"><i class="bi bi-shield-check" aria-hidden="true"></i> {{ p }}</div>{% else %}<p class="muted small">No authentication/authorization check in this function{% if f.kind == "HTTP handler" %} — <b>public endpoint</b> or guarded by a helper it calls (see Calls){% endif %}.</p>{% endfor %}
+  {% if note and note.security %}<p class="small" style="margin-top:.5rem">{{ note.security }}</p>{% endif %}
+  {% if f.endpoints %}<p class="small"><b>Endpoints:</b> <span class="mono">{{ f.endpoints|join(", ") }}</span></p>{% endif %}
+</section>
+</div>
+
+<div class="f-grid two">
+<section class="f-card"><h2>Runtime behaviour</h2>
+  <table class="f-table small"><tbody>
+    <tr><th>Audit actions</th><td class="mono">{{ f.audit_actions|join(", ") or "—" }}</td></tr>
+    <tr><th>Templates rendered</th><td class="mono">{{ f.templates|join(", ") or "—" }}</td></tr>
+    <tr><th>Jobs enqueued</th><td class="mono">{{ f.jobs|join(", ") or "—" }}</td></tr>
+    <tr><th>Filesystem</th><td class="mono">{{ f.fs_ops|join(", ") or "—" }}</td></tr>
+    <tr><th>Processes</th><td class="mono">{{ f.processes|join(", ") or "—" }}</td></tr>
+    <tr><th>Outbound HTTP</th><td>{{ "yes" if f.http_out else "no" }}</td></tr>
+    <tr><th>Logging</th><td class="mono">{{ f.logging|join(", ") or "—" }}{% if f.ret == "R" %} <span class="muted">(internal errors are logged by AppError → tracing::error)</span>{% endif %}</td></tr>
+    <tr><th>Decision points</th><td>~{{ f.branches }}</td></tr>
+  </tbody></table>
+  {% if note and note.side_effects %}<p class="small" style="margin-top:.5rem"><b>Side effects:</b> {{ note.side_effects }}</p>{% endif %}
+  {% if note and note.performance %}<p class="small"><b>Performance:</b> {{ note.performance }}</p>{% endif %}
+</section>
+<section class="f-card"><h2>Tests</h2>
+  <h3>Direct ({{ tests_direct|length }})</h3>{% for t in tests_direct %}<div>{{ d.fnlink(t.id, t.name) }}</div>{% else %}<p class="muted small">None.</p>{% endfor %}
+  <h3 style="margin-top:.6rem">Indirect ({{ tests_indirect|length }})</h3>{% for t in tests_indirect %}<div>{{ d.fnlink(t.id, t.name) }}</div>{% else %}<p class="muted small">None.</p>{% endfor %}
+  {% if not f.test_code and not tests_direct and not tests_indirect %}<div class="badbox small">No test reaches this function. See gaps &amp; recommendations.</div>{% endif %}
+</section>
+</div>
+
+{% if note and note.example %}<section class="f-card"><h2>Example</h2><p class="small">{{ note.example }}</p></section>{% endif %}
+<p class="small"><a href="/docs/dev/source?f={{ f.file|urlencode }}&hl={{ f.line }}-{{ f.end }}#L{{ f.line }}"><i class="bi bi-file-earmark-code" aria-hidden="true"></i> View source (lines {{ f.line }}–{{ f.end }})</a></p>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "cves" %}
+{% block title %}{{ c.id }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/cves">← CVE intelligence</a></p>
+<h1 class="mono">{{ c.id }}</h1>
+<p>{% if c.kev %}<span class="badge-f b-bad"><i class="bi bi-exclamation-diamond" aria-hidden="true"></i>Known exploited (KEV, added {{ c.kev_date_added }}, due {{ c.kev_due_date }})</span>{% endif %}
+{{ m.mclass(c.mitigation_class) }} <span class="muted small">sources: {{ c.sources|join(", ") }}</span></p>
+<div class="f-grid two">
+  <section class="f-card"><h2>Description</h2><p>{{ c.description or "— (no description yet: fetch NVD)" }}</p>
+    <table class="f-table"><tbody>
+      <tr><th>Vendor / product</th><td>{{ c.vendor }} {{ c.product }}</td></tr>
+      <tr><th>CVSS</th><td>{% if c.cvss_score is not none %}{{ c.cvss_score }} (v{{ c.cvss_version }}) <span class="mono small">{{ c.cvss_vector }}</span>{% else %}—{% endif %}</td></tr>
+      <tr><th>EPSS</th><td>{% if c.epss is not none %}{{ c.epss|pct }} · percentile {{ c.epss_percentile|pct }} · {{ c.epss_date }}{% else %}—{% endif %}</td></tr>
+      <tr><th>CWE</th><td>{{ c.cwes|join(", ") or "—" }}</td></tr>
+      <tr><th>Published / modified</th><td class="small">{{ c.published|ts if c.published else "—" }} / {{ c.last_modified|ts if c.last_modified else "—" }}</td></tr>
+      <tr><th>KEV required action</th><td class="small">{{ c.kev_required_action or "—" }}</td></tr>
+      <tr><th>Ransomware use</th><td>{{ c.kev_ransomware or "—" }}</td></tr>
+      <tr><th>NVD payload</th><td class="small">{{ "stored verbatim, fetched " ~ raw_at|ts if raw_at else "not fetched" }}</td></tr>
+    </tbody></table>
+    {% if 'cves.manage' in me.perms %}<form method="post" action="/cves/{{ c.id }}/nvd" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f" style="margin-top:.6rem"><i class="bi bi-cloud-download" aria-hidden="true"></i>Refresh from NVD</button></form>
+    <a class="btn-f" style="margin-top:.6rem" href="/research?cve={{ c.id }}#new"><i class="bi bi-journal-plus" aria-hidden="true"></i>Open research case</a>{% endif %}
+  </section>
+  <section class="f-card"><h2>Mitigation applicability</h2>
+    <p>{{ m.mclass(c.mitigation_class) }} confidence <b>{{ c.mitigation_confidence }}</b> · source <b>{{ c.mitigation_source }}</b></p>
+    <p class="small">{{ c.mitigation_evidence }}</p>
+    <div class="warnbox small">A WAF/IPS rule is a compensating control: it never replaces the vendor patch. The heuristic only triages; a human decides.</div>
+    {% if 'cves.manage' in me.perms %}<form method="post" action="/cves/{{ c.id }}/classify"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="row-f"><div><label class="f" for="mc">Override class</label><select class="form-f" id="mc" name="class"><option value="heuristic">— back to heuristic —</option>
+        {% for x in ["waf_mitigable","ips_mitigable","application_layer","vendor_patch","configuration","not_network_mitigable","research_required"] %}<option value="{{ x }}">{{ x|replace("_"," ") }}</option>{% endfor %}</select></div>
+      <div><label class="f" for="mcc">Confidence</label><select class="form-f" id="mcc" name="confidence"><option>low</option><option>medium</option><option>high</option></select></div></div>
+      <label class="f" for="mce">Evidence (required for an override)</label><textarea class="form-f" id="mce" name="evidence" rows="2"></textarea>
+      <button class="btn-f" style="margin-top:.5rem">Save classification</button></form>{% endif %}
+  </section>
+  <section class="f-card"><h2>Controls that answer it</h2>
+    <p class="muted small">From its CWE. A starting point: read the advisory before choosing one.</p>
+    {% for k in suggested %}<div class="small" style="margin:.3rem 0"><b>{{ k.product }}</b> · {% if 'signatures.edit' in me.perms and k.mode != "recommend" %}<a href="/signatures/new?kind={{ k.kind }}&amp;cve={{ c.id }}">{{ k.title }}</a>{% else %}{{ k.title }}{% endif %}<div class="muted">{{ k.native or k.use }}</div></div>{% else %}<p class="muted small">No CWE on record.</p>{% endfor %}
+    <p class="small"><a href="/controls?cve={{ c.id }}">Every control</a></p>
+  </section>
+  <section class="f-card"><h2>Affected configurations (NVD CPE)</h2>
+    {% if c.affected %}<div class="f-scroll"><table class="f-table"><thead><tr><th>CPE</th><th>From</th><th>To</th></tr></thead><tbody>
+    {% for a in c.affected %}<tr><td class="mono small">{{ a.cpe }}</td><td class="small">{{ a.start_incl or (("> " ~ a.start_excl) if a.start_excl) or "—" }}</td><td class="small">{{ ("≤ " ~ a.end_incl) if a.end_incl else (("< " ~ a.end_excl) if a.end_excl else "—") }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<div class="f-empty">None recorded.</div>{% endif %}
+  </section>
+  <section class="f-card"><h2>References</h2>
+    {% for r in c.refs %}<div class="small"><a href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.url }}</a> {% for t in (r.tags or []) %}<span class="badge-f b-neutral">{{ t }}</span>{% endfor %}</div>{% else %}<div class="f-empty">None (fetch NVD).</div>{% endfor %}
+  </section>
+  <section class="f-card"><h2>Research &amp; coverage</h2>
+    {% for r in cases %}<div><a href="/research/{{ r.id }}">{{ r.title }}</a> {{ m.state(r.status) }}</div>{% else %}<p class="muted small">No research case.</p>{% endfor %}
+    <h3 style="margin-top:.8rem">Coverage</h3>
+    {% for v in coverage %}<div>{{ v.scope }}: {{ m.state(v.state) }} <span class="muted small">{{ v.evidence }}</span></div>{% else %}<p class="muted small">Coverage unknown. <a href="/coverage?cve={{ c.id }}">Record coverage</a></p>{% endfor %}
+  </section>
+  <section class="f-card"><h2>Change history</h2>
+    {% for h in history %}<details><summary class="small">{{ h.changed_at|ts }}</summary><pre>old: {{ h.old|tojson }}
+new: {{ h.new|tojson }}</pre></details>{% else %}<p class="muted small">No tracked changes yet.</p>{% endfor %}
+  </section>
+</div>
+{{ m.ai_panel("cve", c.id, agents, tasks, csrf, me, "cve-researcher") }}
+{% endblock %}

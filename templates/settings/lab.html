@@ -1,0 +1,23 @@
+{% extends "settings/_base.html" %}
+{% block title %}Lab devices · Settings{% endblock %}
+{% block settings %}
+<h1>Lab devices</h1>
+<p class="muted">The lab FortiWebs, one per build, where FORGE <b>measures</b> per-build custom-signature limits (write + readback) and tests controls: write, re-read, traffic, undo. The probe itself runs from <a href="/capabilities">Capabilities &amp; lab</a> (permission <span class="mono">lab.probe</span>).</p>
+<div class="f-grid two">
+<section class="f-card"><h2>Configured devices</h2>
+  {% for lab in labs %}<table class="f-table" style="margin-bottom:.6rem"><tbody><tr><th>Host</th><td class="mono">{{ lab.host }}</td></tr><tr><th>Build</th><td class="mono small">{{ lab.firmware or "—" }}</td></tr><tr><th>User / VDOM</th><td>{{ lab.username }} / {{ lab.vdom }}</td></tr><tr><th>Traffic bench</th><td class="small">{% if lab.url %}<span class="mono">{{ lab.url }}</span> · policy <span class="mono">{{ lab.bench }}</span>{% else %}none: controls are written and re-read, no traffic is sent{% endif %}</td></tr><tr><th>Pinned TLS SHA-256</th><td class="mono small">{{ lab.fingerprint }}</td></tr><tr><th>Configured</th><td class="small">{{ lab.configured_at|ts if lab.configured_at else "—" }}</td></tr></tbody></table>
+  <form method="post" action="/settings/lab/remove" class="f-actions" data-confirm="Remove {{ lab.host }} from FORGE? Nothing changes on the device."><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="host" value="{{ lab.host }}"><button class="btn-f danger">Remove {{ lab.host }}</button></form>
+  {% else %}<div class="f-empty">No lab device configured.</div>{% endfor %}
+  <div class="warnbox small">LAB devices only. The probe creates and deletes <code>forge-probe-*</code> rules; a control test creates <code>forge-pt-*</code> objects, binds them to the bench policy, and restores it. Production changes go through SATOM, never from FORGE.</div>
+</section>
+<section class="f-card"><h2>Add or replace a lab device</h2>
+  <form method="post" action="/settings/lab" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row-f"><div><label class="f" for="lh">Host / IP</label><input class="form-f mono" id="lh" name="host" required></div><div><label class="f" for="lv">VDOM</label><input class="form-f" id="lv" name="vdom" value="root"></div></div>
+    <div class="row-f"><div><label class="f" for="lu">REST admin user</label><input class="form-f" id="lu" name="username" required></div><div><label class="f" for="lp">Password</label><input class="form-f" id="lp" name="password" type="password" required autocomplete="new-password"></div></div>
+    <div class="row-f"><div><label class="f" for="lt">Bench address (optional)</label><input class="form-f mono" id="lt" name="url" placeholder="http://192.0.2.10:8088"></div><div><label class="f" for="lb">Bench policy name</label><input class="form-f mono" id="lb" name="bench" placeholder="forge-lab"></div></div>
+    <p class="muted small">The bench is a server policy with its own signature policy and web protection profile, all three with that name, in front of a web server that answers 200. The same host replaces the saved entry.</p>
+    <p class="muted small">FORGE reads the certificate fingerprint and pins it; the password is encrypted at rest and never shown again.</p>
+    <div class="f-actions f-push"><button class="btn-f primary">Save &amp; verify</button></div></form>
+</section>
+</div>
+{% endblock %}

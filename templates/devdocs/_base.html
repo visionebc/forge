@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% set active = "docs" %}
+{% block head %}<script src="/static/vendor/mermaid.min.js"></script>{% endblock %}
+{# Documentation Center layout: same chrome and components as the app, documentation navigation in the sidebar (opens in its own tab). #}
+{% block sidebar %}
+{% set dnav = [
+  ["A", "Overview", "compass", [["home","Developer docs home","/docs","house"],["FORGE_SYSTEM_OVERVIEW","System overview","/docs/FORGE_SYSTEM_OVERVIEW","globe2"],["FORGE_SYSTEM_ARCHITECTURE","Architecture","/docs/FORGE_SYSTEM_ARCHITECTURE","diagram-3"],["files","Project structure & files","/docs/dev/files","folder2-open"],["dependencies","Technical stack & dependencies","/docs/dev/dependencies","boxes"]]],
+  ["B", "Architecture", "diagram-3", [["modules","Modules & dependencies","/docs/dev/modules","grid-3x3-gap"],["callgraph","Function call graph","/docs/dev/callgraph","share"],["FORGE_DATA_FLOW","Data flow","/docs/FORGE_DATA_FLOW","arrow-left-right"],["FORGE_EXECUTION_FLOW","Execution flow","/docs/FORGE_EXECUTION_FLOW","play-circle"],["FORGE_DEPLOYMENT_GUIDE","Deployment","/docs/FORGE_DEPLOYMENT_GUIDE","hdd-network"]]],
+  ["C", "Code reference", "code-square", [["functions","Functions","/docs/dev/functions","code-slash"],["types","Types (structs, enums, traits)","/docs/dev/types","bricks"],["source","Source navigation","/docs/dev/files","file-earmark-code"]]],
+  ["D", "API & data", "database", [["FORGE_API_REFERENCE","API reference","/docs/FORGE_API_REFERENCE","braces-asterisk"],["endpoints","Endpoints & frontend map","/docs/dev/endpoints","signpost-split"],["FORGE_DATABASE_DESIGN","Database design","/docs/FORGE_DATABASE_DESIGN","database"],["tables","Tables, ER & usage","/docs/dev/tables","table"]]],
+  ["E", "Security", "shield-lock", [["FORGE_SECURITY_ARCHITECTURE","Security architecture","/docs/FORGE_SECURITY_ARCHITECTURE","shield-lock"],["permissions","Permissions & authorization","/docs/dev/permissions","person-lock"],["FORGE_SECURITY_AUDIT","Security audit","/docs/FORGE_SECURITY_AUDIT","shield-exclamation"],["FORGE_THREAT_MODEL","Threat model","/docs/FORGE_THREAT_MODEL","bullseye"]]],
+  ["F", "Processes & integrations", "gear-wide-connected", [["processes","Background processes","/docs/dev/processes","gear-wide-connected"],["FORGE_SATOM_INTEGRATION_CONTRACT","SATOM integration","/docs/FORGE_SATOM_INTEGRATION_CONTRACT","plug"],["FORGE_AI_ARCHITECTURE","AI architecture","/docs/FORGE_AI_ARCHITECTURE","stars"]]],
+  ["G", "Testing & QA", "clipboard-check", [["testing","Testing overview & results","/docs/dev/testing","clipboard-check"],["tests","Test inventory","/docs/dev/tests","ui-checks"],["matrix","Test ↔ code traceability","/docs/dev/matrix","grid"],["coverage","Coverage","/docs/dev/coverage","pie-chart"],["FORGE_TESTING_STRATEGY","Test strategy & execution","/docs/FORGE_TESTING_STRATEGY","list-check"],["FORGE_TEST_GAPS","Gaps & recommendations","/docs/FORGE_TEST_GAPS","exclamation-diamond"]]],
+  ["H", "Developer guide", "tools", [["FORGE_DEVELOPER_GUIDE","Developer guide","/docs/FORGE_DEVELOPER_GUIDE","tools"],["FORGE_SOFTWARE_UPDATE","Settings & software update","/docs/FORGE_SOFTWARE_UPDATE","cloud-arrow-up"]]],
+  ["I", "Audit & quality", "search", [["audit","Code audit","/docs/dev/audit","search"],["FORGE_TECHNICAL_AUDIT","Technical audit","/docs/FORGE_TECHNICAL_AUDIT","clipboard-data"],["status","Documentation status","/docs/dev/status","activity"],["CHANGELOG","Changelog","/docs/CHANGELOG","clock-history"]]],
+  ["P", "Product", "box", [["FORGE_PRODUCT_OVERVIEW","Product overview","/docs/FORGE_PRODUCT_OVERVIEW","box"],["FORGE_PRODUCT_FEATURES","Features","/docs/FORGE_PRODUCT_FEATURES","stars"],["FORGE_DESIGN_SYSTEM","Design system","/docs/FORGE_DESIGN_SYSTEM","palette"],["FORGE_USER_GUIDE","User guide","/docs/FORGE_USER_GUIDE","person-video3"],["FORGE_MANUAL_LAB","Manual Lab","/docs/FORGE_MANUAL_LAB","bullseye"]]]
+] %}
+{# Open the group of the current page; a page outside the menu (search, other docs) opens the first group. #}
+{% set ns = namespace(any=false) %}{% for g in dnav %}{% for it in g[3] %}{% if it[0] == dsec %}{% set ns.any = true %}{% endif %}{% endfor %}{% endfor %}
+<aside class="f-side f-docs-side" id="side" aria-label="Documentation navigation">
+  <nav class="f-nav">
+    <a href="/" class="f-docs-back"><i class="bi bi-arrow-left" aria-hidden="true"></i>Back to FORGE</a>
+    {% for g in dnav %}{% set gs = namespace(open=(not ns.any and loop.first)) %}{% for it in g[3] %}{% if it[0] == dsec %}{% set gs.open = true %}{% endif %}{% endfor %}
+    <details class="f-dgroup"{% if gs.open %} open{% endif %}>
+      <summary><span class="f-dgroup-idx" aria-hidden="true">{{ g[0] }}</span><i class="bi bi-{{ g[2] }}" aria-hidden="true"></i><span class="f-dgroup-t">{{ g[1] }}</span><span class="f-dgroup-n">{% set gn = namespace(n=0) %}{% for it in g[3] if has_doc(it[2]) %}{% set gn.n = gn.n + 1 %}{% endfor %}{{ gn.n }}</span><i class="bi bi-chevron-down f-chev" aria-hidden="true"></i></summary>
+      <div class="f-dgroup-items">{% for it in g[3] if has_doc(it[2]) %}<a href="{{ it[2] }}" class="{{ 'active' if dsec == it[0] }}"{% if dsec == it[0] %} aria-current="page"{% endif %}><i class="bi bi-{{ it[3] }}" aria-hidden="true"></i>{{ it[1] }}</a>{% endfor %}</div>
+    </details>{% endfor %}
+  </nav>
+</aside>
+{% endblock %}
+{% block content %}
+<div class="f-docs">
+<nav class="f-crumbs small" aria-label="Breadcrumb"><a href="/docs">Documentation</a>{% block crumbs %}{% endblock %}</nav>
+{% block doc %}{% endblock %}
+</div>
+{% endblock %}

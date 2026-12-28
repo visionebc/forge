@@ -1,0 +1,22 @@
+[Unit]
+Description=FORGE - Firewall Optimization, Research & Generation Engine
+After=network-online.target postgresql.service docker.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+User=forge
+Group=forge
+SupplementaryGroups=docker
+Environment=FORGE_CONFIG=/etc/forge/forge.toml
+Environment=RUST_LOG=info,sqlx=warn,tower_http=warn
+ExecStart=/usr/local/bin/forge serve
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0027
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

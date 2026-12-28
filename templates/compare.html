@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "history" %}
+{% block title %}Compare responses{% endblock %}
+{% block content %}
+<h1>Compare responses</h1>
+<p class="muted">Pick two recorded flows to diff their response bodies — e.g. two <a href="/manual/repeater">Repeater</a> sends of the same request with one thing changed.</p>
+
+<form method="get" action="/manual/compare" class="f-card">
+  <div class="f-grid two">
+    <div class="f-col"><label class="f" for="a">A</label>
+      <select class="form-f mono" id="a" name="a"><option value="">— choose —</option>
+      {% for p in picks %}<option value="{{ p.id }}" {% if a and p.id == a.id %}selected{% endif %}>{{ p.method }} {{ p.host }}:{{ p.port }}{{ p.path }} · {{ p.status or "—" }} [{{ p.tool }}]</option>{% endfor %}
+      </select></div>
+    <div class="f-col"><label class="f" for="b">B</label>
+      <select class="form-f mono" id="b" name="b"><option value="">— choose —</option>
+      {% for p in picks %}<option value="{{ p.id }}" {% if b and p.id == b.id %}selected{% endif %}>{{ p.method }} {{ p.host }}:{{ p.port }}{{ p.path }} · {{ p.status or "—" }} [{{ p.tool }}]</option>{% endfor %}
+      </select></div>
+  </div>
+  <div class="f-actions"><button class="btn-f primary">Compare</button></div>
+</form>
+
+{% if a and b %}
+<div class="f-grid two">
+  <div class="f-card"><h2>A</h2><p class="mono small"><a href="/manual/flow/{{ a.id }}">{{ a.method }} {{ a.host }}:{{ a.port }}{{ a.path }}</a></p>
+    <p class="muted small">{{ a.at|ts }} · {% if a.status %}HTTP {{ a.status }}{% else %}no response{% endif %}{% if a.resp_len is not none %} · {{ a.resp_len }} bytes{% endif %}</p></div>
+  <div class="f-card"><h2>B</h2><p class="mono small"><a href="/manual/flow/{{ b.id }}">{{ b.method }} {{ b.host }}:{{ b.port }}{{ b.path }}</a></p>
+    <p class="muted small">{{ b.at|ts }} · {% if b.status %}HTTP {{ b.status }}{% else %}no response{% endif %}{% if b.resp_len is not none %} · {{ b.resp_len }} bytes{% endif %}</p></div>
+</div>
+<div class="f-card">
+  <h2>Body diff</h2>
+  {% if diff %}
+  <pre class="mono small f-scroll f-diff">{% for d in diff %}<span class="f-d-{{ d.op }}">{% if d.op == "del" %}- {% elif d.op == "add" %}+ {% else %}  {% endif %}{{ d.t }}</span>
+{% endfor %}</pre>
+  {% else %}<div class="f-empty">Both response bodies are empty.</div>{% endif %}
+</div>
+{% else %}
+<div class="f-card"><div class="f-empty">Choose A and B, then Compare.</div></div>
+{% endif %}
+{% endblock %}

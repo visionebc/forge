@@ -1,0 +1,39 @@
+{% extends "settings/_base.html" %}{% import "macros.html" as m %}
+{% block title %}Agents & skills · Settings{% endblock %}
+{% block settings %}
+<h1>AI agents &amp; skills</h1>
+<p class="muted">FORGE talks to hosted or self-hosted models through one provider abstraction (Ollama native, any OpenAI-compatible endpoint, Anthropic Messages). Every output is an untrusted proposal: a human accepts or rejects it, and lifecycle gates still apply afterwards. No agent can approve, sign, publish, deploy, change permissions or read secrets.</p>
+{% set gives = {"note": ["A note", "On a research case it becomes a research note. On a CVE or a signature it is only marked as accepted."],
+  "signature": ["A signature or device control", "Creates a new signature, or a new draft version of the one it ran on, in your name."],
+  "tests": ["Test cases", "Adds them to the signature. Only for tasks run on a signature."],
+  "plan": ["A plan with 1 to 5 tasks", "Starts one task for each specialist in the plan. Each needs its own review."]} %}
+<section class="f-card"><h2>How they work</h2>
+  <ul>
+    <li><b>A skill</b> is something the agent's instructions make it good at. It is not a plug-in, and agents have no tools: they read one record and return text.</li>
+    <li><b>What they read</b>: the record the task runs on. That is a CVE, a research case (with its CVEs and last 10 notes) or a signature (with its last validation runs and compatibility results). They do not use the <a href="/settings/ai/knowledge">knowledge base (RAG)</a>.</li>
+    <li><b>How to start one</b>: <b>AI assistance</b> on a CVE, research case or signature page, or ask ATLAS in <a href="/ai/chat">ATLAS chat</a> to escalate.</li>
+    <li><b>ATLAS has two jobs</b>: in the chat it answers you, uses the RAG and proposes actions. As an agent task it writes a plan and splits it among the specialists.</li>
+  </ul>
+  <details><summary>Rules every agent must follow</summary><pre>{{ policy }}</pre></details>
+</section>
+<h2>Agents ({{ agents|length }})</h2>
+<div class="f-grid two">
+{% for a in agents %}<section class="f-card" id="{{ a.slug }}"><h3>{{ a.name }}</h3>
+  <p class="small muted"><span class="mono">{{ a.slug }}</span> · {{ a.summary }}</p>
+  <b class="small">Skills</b>
+  <ul class="small">{% for s in a.skills %}<li>{{ s }}</li>{% endfor %}</ul>
+  <p class="small"><b>Returns:</b> {{ gives[a.output][0] }}<br><b>If you accept it:</b> {{ gives[a.output][1] }}<br><b>Permissions:</b> <span class="mono">{{ a.permissions|join(", ") }}</span></p>
+  <details class="small"><summary>Exact instructions (version {{ a.hash }})</summary><pre>{{ a.prompt }}</pre></details>
+</section>
+{% endfor %}</div>
+<section class="f-card"><h2>Usage (from provider-reported tokens)</h2>
+  {% if usage %}<div class="f-scroll"><table class="f-table"><thead><tr><th>Provider / model</th><th>Tasks</th><th>Prompt tok.</th><th>Completion tok.</th><th>Avg ms</th><th>Accepted / rejected</th></tr></thead><tbody>
+  {% for u in usage %}<tr><td class="small">{{ u.provider_name }}<br><span class="mono">{{ u.model }}</span></td><td>{{ u.tasks }}</td><td>{{ u.prompt_tokens or "n/a" }}</td><td>{{ u.completion_tokens or "n/a" }}</td><td>{{ u.avg_ms }}</td><td>{{ u.accepted }} / {{ u.rejected }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="muted small">Cost is not estimated: self-hosted models have no per-token price and hosted prices change; tokens are what the provider reported.</p>{% else %}<div class="f-empty">No completed tasks yet.</div>{% endif %}
+</section>
+<section class="f-card"><h2>Recent tasks</h2>
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>Task</th><th>Agent</th><th>Subject</th><th>Status</th><th>Review</th><th>Model</th><th>ms</th><th>Tokens</th><th>By</th><th>When</th></tr></thead><tbody>
+  {% for t in tasks %}<tr><td><a class="mono" href="/ai/tasks/{{ t.id }}">{{ t.id|short }}</a></td><td class="nowrap">{{ t.agent_slug }}</td><td class="small">{{ t.subject_type }} {{ t.subject_id[:12] }}</td><td>{{ m.state(t.status) }}</td><td>{{ m.state(t.review_state) }}</td><td class="small mono nowrap">{{ t.model }}</td><td class="nowrap">{{ t.duration_ms or "" }}</td><td class="small nowrap">{{ t.prompt_tokens or "" }}/{{ t.completion_tokens or "" }}</td><td class="nowrap">{{ t.username }}</td><td class="small nowrap">{{ t.created_at|ts }}</td></tr>
+  {% else %}<tr><td colspan="10" class="muted">No tasks. Start one from a CVE, research case or signature page.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

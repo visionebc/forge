@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "repeater" %}
+{% block title %}Repeater{% endblock %}
+{% block content %}
+<h1>Repeater</h1>
+<p class="muted">Edit a request and send it again, as many times as you like. Every send goes through the <a href="/manual/proxy">proxy</a> — the one egress — so it is scope-checked and lands in the <a href="/manual/history">HTTP history</a> tagged <span class="mono">repeater</span>.</p>
+
+{% if active %}
+<p class="muted small">Session: <a href="/engagements/{{ active.id }}">{{ active.name }}</a>{% if active.client %} · {{ active.client }}{% endif %}
+  {% if active.authorised %}<span class="badge-f b-ok">authorised</span>{% else %}<span class="badge-f b-warn">not authorised</span>{% endif %}</p>
+{% else %}
+<div class="f-card"><div class="f-empty">No engagement is on the proxy. Start a session in <a href="/manual/proxy">Proxy</a> first, or sends will be refused.</div></div>
+{% endif %}
+
+<div class="f-grid two">
+  <div class="f-card f-col">
+    <h2>Request</h2>
+    <form method="post" action="/manual/repeater/send" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="f" for="method">Method</label><input class="form-f mono" id="method" name="method" value="{{ editor.method }}" size="8" required>
+      <label class="f" for="url">URL</label><input class="form-f mono" id="url" name="url" value="{{ editor.url }}" placeholder="http://host:port/path?query" required>
+      <label class="f" for="headers">Headers (one <span class="mono">Name: value</span> per line)</label>
+      <textarea class="form-f mono" id="headers" name="headers" rows="6" spellcheck="false">{{ editor.headers }}</textarea>
+      <label class="f" for="body">Body</label>
+      <textarea class="form-f mono" id="body" name="body" rows="6" spellcheck="false">{{ editor.body }}</textarea>
+      <div class="f-actions"><button class="btn-f primary">Send</button></div>
+    </form>
+  </div>
+
+  <div class="f-card f-col">
+    <h2>Response</h2>
+    {% if not result %}
+    <div class="f-empty">Send a request to see the response.</div>
+    {% elif result.error %}
+    <div class="f-empty">Request failed: {{ result.error }}</div>
+    {% else %}
+    <p class="mono small">{% if result.status %}HTTP {{ result.status }}{% else %}no response{% endif %}{% if result.ms is not none %} · {{ result.ms }} ms{% endif %}</p>
+    {% if result.headers %}<pre class="mono small f-scroll">{% for h in result.headers %}{{ h }}
+{% endfor %}</pre>{% endif %}
+    {% if result.body %}<h3>Body{% if result.truncated %} <span class="muted small">(truncated)</span>{% endif %}</h3><pre class="mono small f-scroll">{{ result.body }}</pre>{% endif %}
+    {% endif %}
+  </div>
+</div>
+
+<div class="f-card">
+  <h2>Recent sends</h2>
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>When</th><th>Method</th><th>Host</th><th>Path</th><th>Status</th><th>Size</th><th>ms</th><th>Scope</th><th></th></tr></thead><tbody>
+  {% for r in recent %}<tr>
+    <td class="small">{{ r.at|ts }}</td><td class="mono">{{ r.method }}</td>
+    <td class="mono small"><a href="/manual/flow/{{ r.id }}">{{ r.host }}:{{ r.port }}</a></td>
+    <td class="mono small">{{ r.path }}</td>
+    <td>{% if r.status %}{{ r.status }}{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="small">{{ r.resp_len if r.resp_len is not none else "—" }}</td><td class="small">{{ r.duration_ms if r.duration_ms is not none else "—" }}</td>
+    <td>{% if r.blocked %}<span class="badge-f b-bad">blocked</span>{% elif r.in_scope %}<span class="badge-f b-ok">in</span>{% else %}<span class="badge-f b-warn">out</span>{% endif %}</td>
+    <td class="small"><a href="/manual/repeater?from={{ r.id }}">load</a></td></tr>
+  {% else %}<tr><td colspan="9"><div class="f-empty">No repeater sends yet.</div></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+
+{{ m.ask_atlas("about this request", "Engagement: " ~ (active.name if active else "none on the proxy") ~ ".
+Request: " ~ editor.method ~ " " ~ editor.url ~ (" → HTTP " ~ result.status if result and result.status else "") ~ ".
+Within the authorised scope, how should I modify this request to test it further, and could the response indicate a finding?", csrf, me) }}
+{% endblock %}

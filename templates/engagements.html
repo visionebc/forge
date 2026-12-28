@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "engagements" %}
+{% block title %}Engagements{% endblock %}
+{% block content %}
+<h1>Engagements</h1>
+<p class="muted">An engagement groups authorised testing for one client or system. Its scope is the authorisation boundary enforced on every request; testing tools stay inside it.</p>
+<div class="row-f f-toolbar">
+  <p class="muted small">{{ rows|length }} engagement{{ "" if rows|length == 1 else "s" }}</p>
+  <div class="f-actions">{% if 'engagements.edit' in me.perms %}<button class="btn-f primary" type="button" data-dialog="new"><i class="bi bi-folder-plus" aria-hidden="true"></i>New engagement</button>{% endif %}</div>
+</div>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Name</th><th>Client</th><th>Status</th><th>Authorised</th><th>Scope rules</th><th>Cases</th><th>Owner</th><th>Updated</th></tr></thead><tbody>
+{% for r in rows %}<tr>
+  <td><a href="/engagements/{{ r.id }}">{{ r.name }}</a></td><td>{{ r.client or "—" }}</td><td>{{ m.state(r.status) }}</td>
+  <td>{{ m.bool(r.authorised, "yes", "no") }}</td><td>{{ r.rules }}</td><td>{{ r.cases }}</td><td>{{ r.owner or "—" }}</td><td class="small">{{ r.updated_at|ts }}</td></tr>
+{% else %}<tr><td colspan="8"><div class="f-empty">No engagements yet.</div></td></tr>{% endfor %}
+</tbody></table></div>
+{% if 'engagements.edit' in me.perms %}
+<dialog class="f-dialog" id="new" aria-labelledby="new-h">
+<form method="post" action="/engagements" class="f-col"><h2 id="new-h">New engagement</h2><input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="f" for="n">Name</label><input class="form-f" id="n" name="name" required minlength="3" autofocus>
+  <label class="f" for="c">Client (private company)</label><input class="form-f" id="c" name="client">
+  <label class="f" for="s">Summary</label><textarea class="form-f" id="s" name="summary" rows="3"></textarea>
+  <div class="f-actions"><button class="btn-f" formmethod="dialog" formnovalidate>Cancel</button><button class="btn-f primary">Create</button></div>
+</form></dialog>{% endif %}
+{% endblock %}

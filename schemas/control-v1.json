@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/visionebc/forge/main/schemas/control-v1.json",
+  "title": "FORGE device control (forge.control/1)",
+  "description": "One setting of a FortiGate, FortiWeb or FortiADC. Enforced server-side by forge_core::controls::Control::validate, which also checks every collection, table, field and option against the measured schema of each version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "name",
+    "severity",
+    "action",
+    "product",
+    "kind",
+    "objects"
+  ],
+  "properties": {
+    "schema": {
+      "const": "forge.control/1"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 120
+    },
+    "description": {
+      "type": "string"
+    },
+    "severity": {
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "action": {
+      "enum": [
+        "block",
+        "alert"
+      ]
+    },
+    "product": {
+      "enum": [
+        "fortigate",
+        "fortiweb",
+        "fortiadc"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "fgt-ips-web",
+        "fgt-ips-protocol",
+        "fgt-ips-ot",
+        "fgt-ips-bytes",
+        "fgt-ips-binary",
+        "fgt-ips-size",
+        "fgt-ips-rate",
+        "fgt-ips-session",
+        "fgt-ips-l4",
+        "fgt-ips-file",
+        "fgt-ips-tls",
+        "fgt-ips-sensor",
+        "fgt-ips-vendor",
+        "fgt-ids",
+        "fgt-waf-signature",
+        "fgt-waf-constraint",
+        "fgt-waf-url",
+        "fgt-app-control",
+        "fgt-threat-feed",
+        "fgt-dns-filter",
+        "fgt-web-filter",
+        "fgt-dlp",
+        "fgt-file-filter",
+        "fgt-dos",
+        "fgt-virtual-patch",
+        "fwb-custom-signature",
+        "fwb-custom-rule",
+        "fwb-http-constraints",
+        "fwb-param-validation",
+        "fwb-url-access",
+        "fwb-allow-method",
+        "fwb-url-rewrite",
+        "fwb-file-security",
+        "fwb-file-list",
+        "fwb-dlp",
+        "fwb-json",
+        "fwb-xml",
+        "fwb-graphql",
+        "fwb-openapi",
+        "fwb-websocket",
+        "fwb-grpc",
+        "fwb-extended-signature",
+        "fwb-mcp",
+        "fwb-padding-oracle",
+        "fwb-bot-deception",
+        "fwb-threshold",
+        "fwb-script",
+        "fwb-sig-exception",
+        "fwb-syntax",
+        "fwb-webshell",
+        "fwb-bot",
+        "fwb-dos",
+        "fwb-ip-reputation",
+        "fwb-threat-score",
+        "adc-url-protection",
+        "adc-param-validation",
+        "adc-http-constraint",
+        "adc-dlp",
+        "adc-json",
+        "adc-xml",
+        "adc-openapi",
+        "adc-content-rewrite",
+        "adc-script"
+      ]
+    },
+    "objects": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "collection",
+          "name"
+        ],
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object"
+          },
+          "children": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Script source, only for the scripting collections."
+          }
+        }
+      }
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "false_positive_notes": {
+      "type": "string"
+    }
+  }
+}

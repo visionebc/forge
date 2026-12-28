@@ -1,0 +1,66 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "research" %}
+{% block title %}{{ r.title }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/research">← Research cases</a></p>
+<h1>{{ r.title }}</h1>
+<p>{{ m.state(r.status) }} <span class="muted small">confidence {{ r.confidence }} · source {{ r.source }} · owner {{ r.owner }} · updated {{ r.updated_at|ts }}</span></p>
+<div class="f-grid two">
+  <form class="f-card" method="post" action="/research/{{ r.id }}"><h2>Analysis</h2><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row-f">
+      <div><label class="f" for="st">Status</label><select class="form-f" id="st" name="status" {% if not 'research.edit' in me.perms %}disabled{% endif %}>{% for s in ["open","analysis","reproduction","mitigation","poc","checked","closed"] %}{% if s == r.status or s in ["open","analysis","mitigation"] or (s == "closed" and me.is_admin) %}<option {% if r.status == s %}selected{% endif %}>{{ s }}</option>{% endif %}{% endfor %}</select></div>
+      <div><label class="f" for="co">Confidence</label><select class="form-f" id="co" name="confidence" {% if not 'research.edit' in me.perms %}disabled{% endif %}>{% for s in ["unknown","low","medium","high"] %}<option {% if r.confidence == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+    </div>
+    {% for k, l in [["summary","Summary"],["affected_versions","Affected / fixed versions"],["root_cause","Root cause"],["preconditions","Attack preconditions"],["mitigation_feasibility","Mitigation feasibility (WAF / IPS / patch / config)"]] %}
+    <label class="f" for="f-{{ k }}">{{ l }}</label><textarea class="form-f" id="f-{{ k }}" name="{{ k }}" rows="3" {% if not 'research.edit' in me.perms %}readonly{% endif %}>{{ r[k] }}</textarea>{% endfor %}
+    {% if 'research.edit' in me.perms %}<label class="f" for="ac">Link more CVEs</label><input class="form-f mono" id="ac" name="add_cves" placeholder="CVE-…">
+    <button class="btn-f primary" style="margin-top:.6rem">Save</button>{% endif %}
+  </form>
+  <div>
+    <section class="f-card"><h2>Linked CVEs</h2>
+      {% for c in cves %}<div style="margin-bottom:.4rem"><a class="mono" href="/cves/{{ c.id }}">{{ c.id }}</a> {% if c.kev %}<span class="badge-f b-bad">KEV</span>{% endif %} {{ m.mclass(c.mitigation_class) }}<div class="muted small">{{ c.description }}</div></div>{% else %}<p class="muted small">None linked.</p>{% endfor %}
+    </section>
+    <section class="f-card"><h2>Signatures from this case</h2>
+      {% for s in sigs %}<div><a href="/signatures/{{ s.id }}">{{ s.slug }}</a> v{{ s.current_version }} {{ m.state(s.state) }}</div>{% else %}<p class="muted small">None yet.</p>{% endfor %}
+      {% if 'research.edit' in me.perms %}<a class="btn-f" href="/signatures/new?case={{ r.id }}" style="margin-top:.5rem"><i class="bi bi-braces" aria-hidden="true"></i>New signature for this case</a>{% endif %}
+    </section>
+    <section class="f-card"><h2>Notes</h2>
+      {% if 'research.edit' in me.perms %}<form method="post" action="/research/{{ r.id }}/notes"><input type="hidden" name="csrf" value="{{ csrf }}"><textarea class="form-f" name="body" rows="3" aria-label="New note"></textarea><button class="btn-f" style="margin-top:.4rem">Add note</button></form>{% endif %}
+      {% for n in notes %}<div style="border-top:1px solid var(--f-border);margin-top:.6rem;padding-top:.5rem">
+        <div class="small muted">{% if n.author_kind == "ai-accepted" %}<span class="badge-f b-brand"><i class="bi bi-stars" aria-hidden="true"></i>AI proposal accepted by {{ n.username }}</span> <a href="/ai/tasks/{{ n.ai_task_id }}">task</a>{% else %}{{ n.username }}{% endif %} · {{ n.created_at|ts }}</div>
+        <div style="white-space:pre-wrap">{{ n.body }}</div></div>{% else %}<p class="muted small">No notes.</p>{% endfor %}
+    </section>
+  </div>
+</div>
+<section class="f-card" id="poc"><h2><i class="bi bi-bullseye" aria-hidden="true"></i>PoC on a FortiWeb <a class="small" href="/research/{{ r.id }}/trace" style="margin-left:auto"><i class="bi bi-diagram-3" aria-hidden="true"></i>Full trace</a></h2>
+  <p class="muted small">FORGE sends this signature's test cases, the benign baseline and your request to prove to the site behind the FortiWeb where SATOM deployed the signature.
+  SATOM reads that FortiWeb's attack log. <b>checked</b> means the attack log shows this signature's rule caught every attack request and no benign one. A miss sends the case back to <b>analysis</b>.
+  Closing is your approval of a checked case.</p>
+  {% if r.status == "checked" and 'research.close' in me.perms %}
+  <form method="post" action="/research/{{ r.id }}/close" class="row-f"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="f-grow"><label class="f" for="cl-c">Approval note (optional)</label><input class="form-f" id="cl-c" name="comment" maxlength="500"></div>
+    <div class="f-actions"><button class="btn-f primary"><i class="bi bi-folder-check" aria-hidden="true"></i>Approve &amp; close</button></div>
+  </form>{% elif r.status == "checked" %}<p class="small"><span class="badge-f b-ok">checked</span> Waiting for someone with <span class="mono">research.close</span> to approve and close it.</p>{% endif %}
+  {% if 'research.edit' in me.perms and 'signatures.validate' in me.perms and r.status not in ["poc","closed"] %}
+  {% if poc_targets %}
+  <form method="post" action="/research/{{ r.id }}/poc"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row-f">
+      <div class="f-grow"><label class="f" for="poc-d">Where (SATOM deployment)</label><select class="form-f" id="poc-d" name="deployment" required>
+        {% for d in poc_targets %}{% set dv = d.integration_id ~ ":" ~ d.id %}<option value="{{ dv }}" {% if r.poc_input.deployment == dv %}selected{% endif %}>{{ d.signature }} v{{ d.signature_version }} on {{ d.appliance }} · {{ d.signature_policy or d.group or "no policy" }} · {{ d.package_name }} {{ d.package_version }}{% if poc_targets|length > 1 and d.satom %} · {{ d.satom }}{% endif %}</option>{% endfor %}</select></div>
+      <div class="f-grow"><label class="f" for="poc-t">Target URL (site behind that FortiWeb)</label><input class="form-f mono" id="poc-t" name="target_url" required placeholder="http://10.20.30.115:8080" value="{{ r.poc_input.target_url or '' }}"></div>
+    </div>
+    <label class="f" for="poc-r">Request to prove (optional, sent byte for byte)</label><input class="form-f mono" id="poc-r" name="request" placeholder="GET /cgi-bin/.%2e/.%2e/.%2e/etc/passwd" value="{{ r.poc_input.request or '' }}">
+    <div class="f-actions"><button class="btn-f primary"><i class="bi bi-play-fill" aria-hidden="true"></i>{% if poc_runs %}Run the PoC again{% else %}Run the PoC{% endif %}</button></div>
+  </form>
+  {% else %}<p class="muted small">No signature is deployed through SATOM yet (SATOM › WAF › FORGE › Signatures). Once SATOM reports a deployment, it appears here.</p>{% endif %}
+  {% elif r.status == "poc" %}<p class="small"><span class="badge-f b-warn"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>running</span> Waiting for SATOM's attack log (checked every 15 s, up to 6 times).</p>{% endif %}
+  {% for p in poc_runs %}<details {% if loop.first %}open{% endif %} style="margin-top:.6rem"><summary>#{{ p.attempt }} {{ m.state(p.status) }} <span class="mono small">{{ p.signature_slug }}</span> on {{ p.appliance }} · <span class="mono small">{{ p.target_url }}</span> · {{ p.started_by }} · {{ p.started_at|ts }}</summary>
+    <p class="small">{{ p.reason }}{% if p.checks %} <span class="muted">({{ p.checks }} attack-log read{% if p.checks > 1 %}s{% endif %})</span>{% endif %}</p>
+    {% if p.evidence %}<div class="f-scroll"><table class="f-table"><thead><tr><th>#</th><th>Request</th><th>Kind</th><th>Expect</th><th>HTTP</th><th>Attack log ({{ p.rule_name }})</th><th>Result</th></tr></thead><tbody>
+    {% for e in p.evidence %}<tr><td>{{ e.n }}</td><td>{{ e.name }}</td><td>{{ e.kind }}</td><td>{% if e.expect_block %}block{% else %}pass{% endif %}</td><td>{{ e.http_code }}</td>
+      <td class="small">{% if e.msg %}{{ e.action }}{% if e.monitor_mode %} (monitor mode){% endif %} · msg {{ e.msg_id }}{% else %}—{% endif %}{% if e.other_rules %} <span class="muted">(+{{ e.other_rules }} other rule{% if e.other_rules > 1 %}s{% endif %})</span>{% endif %}</td>
+      <td>{% if e.outcome in ["TP","TN"] %}<span class="badge-f b-ok">{{ e.outcome }}</span>{% elif e.outcome == "ALERT_ONLY" %}<span class="badge-f b-bad">not blocked</span>{% else %}<span class="badge-f b-bad">{{ e.outcome }}</span>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>{% endif %}
+  </details>{% endfor %}
+</section>
+{{ m.ai_panel("research", r.id, agents, tasks, csrf, me, "atlas") }}
+{% endblock %}

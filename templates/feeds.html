@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% set active = "feeds" %}
+{% block title %}Threat feeds{% endblock %}
+{% block content %}
+<h1>Threat feeds</h1>
+<p class="muted">Lists a FortiGate reads from FORGE by itself (Security Fabric › External Connectors). It signs in with any user name and a FORGE API key (read scope) as the password.</p>
+<div class="f-grid two">
+<section class="f-card"><h2>Addresses to configure</h2>
+  <table class="f-table"><thead><tr><th>Feed</th><th>URL</th></tr></thead><tbody>{% for k in kinds %}<tr><td>{{ k.title }}</td><td class="mono small">{{ k.url }}</td></tr>{% endfor %}</tbody></table>
+  <p class="small muted">The control <a href="/signatures/new?kind=fgt-threat-feed">Threat feed published by FORGE</a> writes the connector. A feed does nothing until a policy, DNS filter, web filter or antivirus profile uses it.</p>
+</section>
+{% if 'signatures.edit' in me.perms %}<section class="f-card"><h2>Add entries</h2>
+  <form method="post" action="/feeds" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row-f"><div><label class="f" for="fk">Feed</label><select class="form-f" id="fk" name="kind">{% for k in kinds %}<option value="{{ k.kind }}">{{ k.title }}</option>{% endfor %}</select></div>
+      <div><label class="f" for="fd">Remove after (days, empty = never)</label><input class="form-f" id="fd" name="days" type="number" min="1" max="3650"></div></div>
+    <label class="f" for="fv">One per line</label><textarea class="form-f mono" id="fv" name="values" rows="5" required></textarea>
+    <label class="f" for="fr">Reason</label><input class="form-f" id="fr" name="reason" required minlength="5">
+    <label class="f" for="fc">Research case (optional)</label><select class="form-f" id="fc" name="case_id"><option value="">—</option>{% for c in cases %}<option value="{{ c.id }}">{{ c.title }}</option>{% endfor %}</select>
+    <div class="f-actions f-push"><button class="btn-f primary">Add</button></div></form>
+</section>{% endif %}
+</div>
+<section class="f-card f-scroll"><h2>Entries</h2>{% if rows %}<table class="f-table"><thead><tr><th>Feed</th><th>Value</th><th>Reason</th><th>Added</th><th>Until</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.kind }}</td><td class="mono small">{{ r.value }}</td><td class="small">{{ r.reason }}{% if r.case_id %} · <a href="/research/{{ r.case_id }}">{{ r.case_title }}</a>{% endif %}</td><td class="small">{{ r.username }} · {{ r.created_at|ts }}</td><td class="small">{% if r.expired %}<span class="badge-f b-warn">expired</span>{% elif r.expires_at %}{{ r.expires_at|ts }}{% else %}—{% endif %}</td>
+  <td>{% if 'signatures.edit' in me.perms %}<form method="post" action="/feeds/{{ r.id }}/delete" class="inline" data-confirm="Remove {{ r.value }} from the feed?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f danger" aria-label="Remove {{ r.value }}"><i class="bi bi-trash" aria-hidden="true"></i></button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table>{% else %}<div class="f-empty">No entries: every feed is empty.</div>{% endif %}</section>
+{% endblock %}

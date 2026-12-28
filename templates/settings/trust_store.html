@@ -1,0 +1,52 @@
+{% extends "settings/_base.html" %}
+{% block title %}Trust store · Settings{% endblock %}
+{% block settings %}
+<h1>Trust store</h1>
+<p class="muted">The certificate authorities FORGE accepts when it connects out (SATOM, VEYRS, CISA/FIRST/NVD feeds, AI providers), on top of the bundled public roots. Add your private CA here instead of turning verification off. Installation-wide; every change is in the <a href="/settings/audit?q=trust_store">audit trail</a> and applies to the next connection, without a restart.</p>
+
+<div class="f-grid two">
+<section class="f-card">
+  <h2><i class="bi bi-upload" aria-hidden="true"></i> Import a CA</h2>
+  <p class="small muted">Only CA certificates (basicConstraints CA:TRUE). A server's own self-signed certificate is refused: it cannot anchor a chain. Private keys are never accepted here.</p>
+  <form method="post" action="/settings/trust-store" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="f" for="ts-file">Certificate file (.pem, .crt, .cer, .der)</label>
+    <input class="form-f" type="file" id="ts-file" accept=".pem,.crt,.cer,.der,.cert" data-cert-file="ts-pem">
+    <label class="f" for="ts-pem">or paste PEM (a chain is fine: only its CA certificates are kept)</label>
+    <textarea class="form-f" id="ts-pem" name="pem" rows="7" required placeholder="-----BEGIN CERTIFICATE-----&#10;…&#10;-----END CERTIFICATE-----"></textarea>
+    <label class="f" for="ts-note">Note (optional)</label>
+    <input class="form-f" id="ts-note" name="note" maxlength="300" placeholder="e.g. corporate root, for the internal NVD mirror">
+    <div class="f-actions f-push"><button class="btn-f primary" type="submit"><i class="bi bi-plus-lg" aria-hidden="true"></i>Import</button></div>
+  </form>
+</section>
+<section class="f-card">
+  <h2><i class="bi bi-plug" aria-hidden="true"></i> Test a server</h2>
+  <p class="small muted">Connects with the current trust store and tells you whether the server's certificate chain verifies, and what to import if it does not.</p>
+  <form method="post" action="/settings/trust-store/probe" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row-f">
+    <div style="flex:1 1 14rem"><label class="f" for="pr-host">Host</label><input class="form-f" id="pr-host" name="host" required placeholder="veyrs.example.com"></div>
+    <div style="flex:0 0 6rem"><label class="f" for="pr-port">Port</label><input class="form-f" id="pr-port" name="port" value="443" inputmode="numeric"></div>
+    </div>
+    <div class="f-actions f-push"><button class="btn-f" type="submit"><i class="bi bi-shield-check" aria-hidden="true"></i>Test</button></div>
+  </form>
+</section>
+</div>
+
+<section class="f-card">
+  <h2><i class="bi bi-file-earmark-lock" aria-hidden="true"></i> Trusted CAs <span class="badge-f b-neutral">{{ rows|length }}</span></h2>
+  {% if rows %}
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>Name</th><th>Role</th><th>Subject / issuer</th><th>Valid until</th><th>State</th><th>SHA-256</th><th></th></tr></thead><tbody>
+  {% for r in rows %}<tr>
+    <td><b>{{ r.name }}</b>{% if r.note %}<div class="small muted">{{ r.note }}</div>{% endif %}<div class="small muted">added by {{ r.added_by or "—" }} · {{ r.created_at|ts }}</div></td>
+    <td>{{ r.role }}</td>
+    <td class="small mono">{{ r.subject }}{% if r.issuer != r.subject %}<div class="muted">← {{ r.issuer }}</div>{% endif %}</td>
+    <td class="small">{{ r.not_after|ts }}</td>
+    <td>{% if not r.enabled %}<span class="badge-f b-neutral">disabled</span>{% elif r.state == "valid" %}<span class="badge-f b-ok">valid</span>{% elif r.state == "expiring" %}<span class="badge-f b-warn">expiring</span>{% else %}<span class="badge-f b-bad">{{ r.state }}</span>{% endif %}</td>
+    <td class="small mono" title="{{ r.fingerprint }}">{{ r.fingerprint|short }}…</td>
+    <td class="f-td-actions">
+      <form method="post" action="/settings/trust-store/{{ r.id }}/toggle" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f" type="submit">{{ "Disable" if r.enabled else "Enable" }}</button></form>
+      <form method="post" action="/settings/trust-store/{{ r.id }}/delete" style="display:inline" data-confirm="Remove {{ r.name }} from the trust store? Connections to servers it issued will fail."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f danger" type="submit" aria-label="Remove {{ r.name }}"><i class="bi bi-trash" aria-hidden="true"></i></button></form>
+    </td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="muted">No private CA yet: FORGE trusts only the public roots.</p>{% endif %}
+</section>
+{% endblock %}

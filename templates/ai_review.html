@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "ai_review" %}
+{% block title %}AI review{% endblock %}
+{% block content %}
+<h1>AI review</h1>
+<p class="muted">Finished AI proposals that nobody has accepted or rejected yet. Open one to read the output and decide: <b>Accept</b> applies it (a research note, a draft signature, test cases or ATLAS's delegated tasks), <b>Reject</b> only marks it. Nothing an agent writes takes effect before a person accepts it.</p>
+{% if not ('ai.run' in me.perms) %}<div class="warnbox small">You can see the queue, but deciding needs the <b>ai.run</b> permission. Ask an administrator (Settings › Access › Users).</div>{% endif %}
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Task</th><th>Agent</th><th>Subject</th><th>Started by</th><th>Finished</th><th></th></tr></thead><tbody>
+{% for r in rows %}
+{% set href = "/cves/" ~ r.subject_id if r.subject_type == "cve" else ("/research/" ~ r.subject_id if r.subject_type == "research" else "/signatures/" ~ r.subject_id) %}
+<tr><td><a class="mono" href="/ai/tasks/{{ r.id }}">{{ r.id|short }}</a></td>
+<td class="nowrap">{{ r.agent_slug }}{% if r.parent_task_id %} <span class="badge-f" title="delegated by an accepted ATLAS plan">ATLAS</span>{% endif %}</td>
+<td><span class="muted small">{{ r.subject_type }}</span> <a href="{{ href }}">{{ r.subject_label or r.subject_id }}</a></td>
+<td class="nowrap">{{ r.username }}</td>
+<td class="small nowrap">{{ r.finished_at|ts if r.finished_at else "" }}</td>
+<td class="f-td-actions">{% if r.artifact_issues %}<span class="badge-f b-bad" title="the artifact has validation issues: it can only be rejected or re-run">issues</span> {% endif %}<a class="btn-f primary" href="/ai/tasks/{{ r.id }}"><i class="bi bi-eye" aria-hidden="true"></i>Review</a></td></tr>
+{% else %}<tr><td colspan="6" class="muted">Nothing waiting for review.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

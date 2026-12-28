@@ -1,0 +1,39 @@
+{% extends "settings/_base.html" %}
+{% block title %}Web certificate · Settings{% endblock %}
+{% block settings %}
+<h1>Web certificate</h1>
+{% if runner == "docker" %}
+<section class="f-card"><h2><i class="bi bi-box-seam" aria-hidden="true"></i> Docker deployment</h2>
+  <p>HTTPS is served by the stack's own nginx container. Its certificate is <code>fullchain.pem</code> + <code>privkey.pem</code> in the TLS directory of the stack (<code>FORGE_TLS_DIR</code> in <code>.env</code>): replace the two files on the Docker host and nginx picks them up within 6 hours, or at once with <code>docker compose restart nginx</code>.</p>
+  <p><a href="/docs/FORGE_DOCKER">Docker deployment guide</a></p>
+</section>
+{% else %}
+<p class="muted">The certificate FORGE's own web server presents on <b>HTTPS :443</b>. Upload the server certificate (leaf first, then intermediates) and its private key. The web console only validates and queues the request; the root runner (<span class="mono">forge-tls.path</span>, now <b>{{ runner }}</b>) checks that the key belongs to the certificate, installs both under <span class="mono">/etc/forge/tls</span>, tests and reloads nginx, and checks that :443 serves the new certificate — any failure puts the previous files back. The private key never appears in the audit trail or on a page.</p>
+{% if runner != "active" %}<div class="badbox">The runner is not active, so requests stay queued. As root, enable the unit <span class="mono">forge-tls.path</span>.</div>{% endif %}
+<div class="f-grid two">
+<section class="f-card">
+  <h2><i class="bi bi-patch-check" aria-hidden="true"></i> Installed</h2>
+  {% if installed %}
+  <table class="f-table"><tbody><tr><td>Subject</td><td class="mono small">{{ installed.subject }}</td></tr><tr><td>Issuer</td><td class="mono small">{{ installed.issuer }}</td></tr>
+    <tr><td>Expires</td><td>{{ installed.not_after }} {% if installed.days_left < 0 %}<span class="badge-f b-bad">expired</span>{% elif installed.days_left < 30 %}<span class="badge-f b-warn">{{ installed.days_left }} days</span>{% else %}<span class="badge-f b-ok">{{ installed.days_left }} days</span>{% endif %}</td></tr>
+    <tr><td>SHA-256</td><td class="mono small">{{ installed.fingerprint|short }}…</td></tr></tbody></table>
+  {% else %}<p class="muted">None: HTTPS terminates at an upstream proxy (FORGE itself listens on HTTP :8080 for it).</p>{% endif %}
+</section>
+<form class="f-card" method="post" action="/settings/web-cert"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2><i class="bi bi-upload" aria-hidden="true"></i> Upload</h2>
+  <label class="f" for="wc-file">Certificate file (.pem, .crt)</label><input class="form-f" type="file" id="wc-file" accept=".pem,.crt,.cer,.cert" data-cert-file="wc-cert">
+  <label class="f" for="wc-cert">Certificate chain (PEM: leaf, then intermediates)</label><textarea class="form-f mono" id="wc-cert" name="cert" rows="6" required placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+  <label class="f" for="wc-kfile">Private key file (.key, .pem)</label><input class="form-f" type="file" id="wc-kfile" accept=".key,.pem" data-cert-file="wc-key">
+  <label class="f" for="wc-key">Private key (PEM, without passphrase)</label><textarea class="form-f mono" id="wc-key" name="key" rows="5" required placeholder="-----BEGIN PRIVATE KEY-----" autocomplete="off"></textarea>
+  <div class="f-actions f-push"><button class="btn-f primary" type="submit">Install</button></div>
+</form>
+</div>
+<section class="f-card">
+  <h2>Recent requests</h2>
+  {% for r in recent %}<details class="f-rowedit" {% if r.id == watch %}open{% endif %}><summary><span class="mono small">{{ r.id }}</span> · {{ r.by }} · {% if r.state == "done" %}<span class="badge-f b-ok">installed</span>{% elif r.state == "failed" %}<span class="badge-f b-bad">failed</span>{% else %}<span class="badge-f b-info">{{ r.state }}</span>{% endif %} {% if r.error %}<span class="small">{{ r.error }}</span>{% endif %}</summary>
+    <ul class="small">{% for s in r.steps %}<li>{{ "✓" if s.ok else "✗" }} <b>{{ s.name }}</b> — {{ s.detail }}</li>{% else %}<li class="muted">waiting for the runner…</li>{% endfor %}</ul></details>
+  {% else %}<p class="muted">No uploads yet.</p>{% endfor %}
+  {% if watch %}<p class="small muted">Reload this page in a few seconds to see the result.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

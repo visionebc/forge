@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "history" %}
+{% block title %}Flow{% endblock %}
+{% block content %}
+<p class="muted small"><a href="/manual/history">← HTTP history</a></p>
+<h1>{{ f.method }} {{ f.host }}:{{ f.port }}{{ f.path }}</h1>
+<p class="muted">{{ f.at|ts }} · tool {{ f.tool }} · client {{ f.client_ip or "—" }}
+  {% if f.engagement %}· <a href="/engagements/{{ f.engagement_id }}">{{ f.engagement }}</a>{% endif %}
+  · {% if f.blocked %}<span class="badge-f b-bad">blocked — {{ f.block_reason }}</span>{% elif f.in_scope %}<span class="badge-f b-ok">in scope</span>{% else %}<span class="badge-f b-warn">out of scope</span>{% endif %}</p>
+<div class="f-actions"><a class="btn-f" href="/manual/repeater?from={{ f.id }}"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Send to Repeater</a>
+  <a class="btn-f" href="/manual/fuzzer?from={{ f.id }}"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> Send to Fuzzer</a>
+  <a class="btn-f" href="/manual/compare?a={{ f.id }}"><i class="bi bi-layout-split" aria-hidden="true"></i> Compare</a>
+  {% if 'engagements.edit' in me.perms %}<form method="post" action="/manual/flow/{{ f.id }}/evidence"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f"><i class="bi bi-paperclip" aria-hidden="true"></i> Save as evidence</button></form>{% endif %}</div>
+
+<div class="f-grid two">
+  <div class="f-card">
+    <h2>Request</h2>
+    <p class="mono small">{{ f.method }} {{ f.scheme }}://{{ f.host }}:{{ f.port }}{{ f.path }}{% if f.query %}?{{ f.query }}{% endif %}</p>
+    <table class="f-table"><tbody>
+    {% for h in f.req_headers %}<tr><td class="mono small">{{ h[0] }}</td><td class="mono small">{{ h[1] }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% if f.req_body %}<h3>Body{% if f.req_truncated %} <span class="muted small">(truncated)</span>{% endif %}</h3><pre class="mono small f-scroll">{{ f.req_body }}</pre>{% endif %}
+  </div>
+  <div class="f-card">
+    <h2>Response</h2>
+    {% if f.status %}
+    <p class="mono small">HTTP {{ f.status }}{% if f.content_type %} · {{ f.content_type }}{% endif %}{% if f.resp_len is not none %} · {{ f.resp_len }} bytes{% endif %}{% if f.duration_ms is not none %} · {{ f.duration_ms }} ms{% endif %}</p>
+    <table class="f-table"><tbody>
+    {% for h in f.resp_headers %}<tr><td class="mono small">{{ h[0] }}</td><td class="mono small">{{ h[1] }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% if f.resp_body %}<h3>Body{% if f.resp_truncated %} <span class="muted small">(truncated)</span>{% endif %}</h3><pre class="mono small f-scroll">{{ f.resp_body }}</pre>{% endif %}
+    {% else %}<div class="f-empty">No response{% if f.blocked %} — refused before sending.{% endif %}</div>{% endif %}
+  </div>
+</div>
+
+{{ m.ask_atlas("about this flow", "Engagement: " ~ (f.engagement or "—") ~ ".
+Recorded request: " ~ f.method ~ " " ~ f.scheme ~ "://" ~ f.host ~ ":" ~ f.port ~ f.path ~ ("?" ~ f.query if f.query else "") ~ " → HTTP " ~ (f.status or "no response") ~ (" (" ~ f.content_type ~ ")" if f.content_type else "") ~ ".
+Within the authorised scope, what should I check next, and could this indicate a finding?", csrf, me) }}
+{% endblock %}

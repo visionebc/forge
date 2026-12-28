@@ -1,0 +1,12 @@
+# Configuration of the `dev` stage: the throwaway database started by scripts/dev-docker.sh.
+bind = "127.0.0.1:8090"
+database_url = "postgres://forge:forge@forge-dev-db:5432/forge_test"
+data_dir = "/var/lib/forge"
+secret_key_file = "/etc/forge/secret.key"
+templates_dir = "/opt/forge/templates"
+static_dir = "/opt/forge/static"
+docs_dir = "/opt/forge/docs"
+repo_dir = "/opt/forge"
+cookie_secure = false
+base_url = "https://forge.example.com"
+workers = false

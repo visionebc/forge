@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% set active = "caps" %}
+{% block title %}{{ p.engine }} {{ p.firmware }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/capabilities">← Capabilities</a></p>
+<h1>{{ p.engine }} · <span class="mono">{{ p.firmware }}</span></h1>
+<p class="muted">Source: {{ p.source_kind }} — {{ p.provenance }} · {{ p.measured_at|ts }}</p>
+<div class="f-grid two">
+  <section class="f-card"><h2>Profile</h2><pre>{{ pretty }}</pre></section>
+  <section class="f-card"><h2>Evidence ({{ p.evidence|length }} steps)</h2>
+    {% if p.evidence %}<div class="f-scroll"><table class="f-table"><thead><tr><th>Step</th><th>Target</th><th>Expr length</th><th>Accepted</th><th>Detail</th></tr></thead><tbody>
+    {% for e in p.evidence %}<tr><td class="mono small">{{ e.step }}</td><td class="small">{{ e.target or "" }}</td><td class="mono">{{ e.expr_len if e.expr_len is defined else (e.value if e.value is defined else "") }}</td>
+      <td>{% if e.accepted is defined %}{% if e.accepted %}<span class="badge-f b-ok">yes</span>{% else %}<span class="badge-f b-bad">no</span>{% endif %}{% endif %}</td><td class="mono small">{{ (e.detail or "")|tojson }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="muted">Built-in profile: provenance above, no device evidence.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

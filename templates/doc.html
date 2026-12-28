@@ -1,0 +1,10 @@
+{% extends "devdocs/_base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block crumbs %} › {{ title }}{% endblock %}
+{% block doc %}
+<div class="doc-layout">
+  <article class="f-card doc-body">{{ html|safe }}</article>
+  <aside><div class="f-card doc-toc"><h3>On this page</h3><nav aria-label="On this page">{% for t in toc %}<a href="#{{ t.id }}">{{ t.text }}</a>{% else %}<p class="muted small">—</p>{% endfor %}</nav>
+    <h3 style="margin-top:.8rem">Source</h3><p class="small mono">{{ "CHANGELOG.md" if slug == "CHANGELOG" else "docs/" ~ slug ~ ".md" }}</p></div></aside>
+</div>
+{% endblock %}

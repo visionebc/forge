@@ -1,0 +1,208 @@
+{
+"load-balance/content-rewriting": {
+"action": "action",
+"action-type": "action_type",
+"comments": "comments",
+"header-name": "header_name",
+"header-value": "header_value",
+"host": "host_content",
+"host-status": "host_status",
+"location": "location",
+"redirect": "redirect",
+"referer": "referer_content",
+"referer-status": "referer_status",
+"url": "url_content",
+"url-status": "url_status"
+},
+"load-balance/content-rewriting/match-condition": {
+"content": "content",
+"ignore-case": "ignorecase",
+"object": "object",
+"reverse": "reverse",
+"type": "type"
+},
+"load-balance/virtual-server": {
+"content-rewriting": "content-rewriting",
+"content-rewriting-list": "content-rewriting-list",
+"scripting-flag": "scripting_flag",
+"scripting-list": "scripting_list",
+"waf-profile": "waf-profile"
+},
+"security/waf.data-leak-prevention": {
+"action": "action",
+"masking": "masking",
+"severity": "severity",
+"status": "status"
+},
+"security/waf.data-leak-prevention/rule": {
+"request-uri-pattern": "uri",
+"sensitive-data-type": "sdt",
+"sensor": "sensor",
+"threshold": "threshold",
+"type": "type"
+},
+"security/waf.http-protocol-constraint": {
+"constraint-method-override": "constraint_method_override",
+"exception": "exception_name",
+"illegal-host-name-check": "illegal_host_name",
+"illegal-host-name-check-action": "illegal_host_name_action",
+"illegal-host-name-check-severity": "illegal_host_name_severity",
+"illegal-http-version-check": "illegal_http_version",
+"illegal-http-version-check-action": "illegal_http_version_action",
+"illegal-http-version-check-severity": "illegal_http_version_severity",
+"illegal-multipart-request-check": "illegal_multipart",
+"illegal-multipart-request-check-action": "illegal_multipart_action",
+"illegal-multipart-request-check-severity": "illegal_multipart_severity",
+"max-cookie-number-in-request": "max_cookie_number",
+"max-cookie-number-in-request-action": "max_cookie_number_action",
+"max-cookie-number-in-request-severity": "max_cookie_number_severity",
+"max-header-number-in-request": "max_header_number",
+"max-header-number-in-request-action": "max_header_number_action",
+"max-header-number-in-request-severity": "max_header_number_severity",
+"max-request-body-length": "max_body_length",
+"max-request-body-length-action": "max_body_length_action",
+"max-request-body-length-severity": "max_body_length_severity",
+"max-request-header-length": "max_header_length",
+"max-request-header-length-action": "max_header_length_action",
+"max-request-header-length-severity": "max_header_length_severity",
+"max-request-header-name-length": "max_req_hdr_name_len",
+"max-request-header-name-length-action": "max_req_hdr_name_len_action",
+"max-request-header-name-length-severity": "max_req_hdr_name_len_severity",
+"max-request-header-value-length": "max_req_hdr_value_len",
+"max-request-header-value-length-action": "max_req_hdr_value_len_action",
+"max-request-header-value-length-severity": "max_req_hdr_value_len_severity",
+"max-uri-length": "max_uri_length",
+"max-uri-length-action": "max_uri_length_action",
+"max-uri-length-severity": "max_uri_length_severity",
+"max-url-parameter-name-length": "max_url_param_name_len",
+"max-url-parameter-name-length-action": "max_url_param_name_len_action",
+"max-url-parameter-name-length-severity": "max_url_param_name_len_severity",
+"max-url-parameter-value-length": "max_url_param_value_len",
+"max-url-parameter-value-length-action": "max_url_param_value_len_action",
+"max-url-parameter-value-length-severity": "max_url_param_value_len_severity"
+},
+"security/waf.http-protocol-constraint/request-method-rule": {
+"action": "method_action",
+"exception": "exception_name",
+"method": "method",
+"severity": "method_severity"
+},
+"security/waf.http-protocol-constraint/response-code-rule": {
+"action": "response_code_rule_action",
+"code-max": "response_code_rule_code_max",
+"code-min": "response_code_rule_code_min",
+"exception": "exception_name",
+"severity": "response_code_rule_severity"
+},
+"security/waf.input-validation-policy": {},
+"security/waf.input-validation-policy/file-restriction-rule-list": {
+"rule": "rid"
+},
+"security/waf.input-validation-policy/hidden-field-rule-list": {
+"rule": "rid"
+},
+"security/waf.input-validation-policy/parameter-validation-rule-list": {
+"rule": "rid"
+},
+"security/waf.json-validation-detection": {
+"action": "action",
+"exception": "exception_id",
+"format-checks": "json_format_checks",
+"json-schema-id": "json_schema_id",
+"limit-checks": "json_limit_checks",
+"limit-max-array-value-num": "limit_max_array_value",
+"limit-max-depth-num": "limit_max_depth",
+"limit-max-object-num": "limit_max_object_member",
+"limit-max-string-len": "limit_max_string",
+"schema-checks": "json_schema_checks",
+"severity": "severity",
+"sql-injection-checks": "json_sql_injection_checks",
+"xss-checks": "json_xss_checks"
+},
+"security/waf.openapi-validation-detection": {
+"action": "action",
+"exception": "exception_id",
+"format-checks": "openapi_format_checks",
+"openapi-schema-id": "openapi_schema_id",
+"schema-checks": "openapi_schema_checks",
+"severity": "severity"
+},
+"security/waf.parameter-validation-rule": {
+"action": "action",
+"host": "host",
+"host-status": "host_status",
+"request-url": "url",
+"severity": "severity"
+},
+"security/waf.parameter-validation-rule/parameter_validation_rule_element": {
+"argument-expression": "argument_exp",
+"argument-type": "argument_type",
+"data-type": "data_type",
+"is-type-check": "is_type_check",
+"max-length": "max_length",
+"name": "name",
+"name-type": "name_type"
+},
+"security/waf.profile": {
+"adaptive-learning": "adaptive_learning",
+"biometrics-based-detection": "biometrics_based_detection",
+"cookie-security": "cookie_security",
+"cors-protection": "cors_protection",
+"credential-stuffing-defense": "credential_stuffing_defense",
+"csrf-protection": "csrf_protection",
+"data-leak-prevention": "data_leak_prevention_name",
+"fingerprint-based-detection": "fingerprint_based_detection",
+"http-protocol-constraint": "http_protocol_constraint",
+"input-validation-policy": "input_validation_policy_name",
+"json-validation": "json_validation_name",
+"openapi-validation": "openapi_validation_name",
+"rule-match-record": "rule_match_record",
+"threshold-based-detection": "threshold_based_detection",
+"url-protection": "url_protection",
+"use-original-ip": "use_original_ip",
+"web-attack-signature": "web_attack_signature",
+"xml-validation": "xml_validation_name"
+},
+"security/waf.sensitive-data-type": {
+"description": "desc",
+"regex": "regex"
+},
+"security/waf.url-protection": {
+"exception": "exception_name"
+},
+"security/waf.url-protection/file-extension-rule": {
+"action": "file_extension_rule_action",
+"exception": "exception_name",
+"file-extension-pattern": "file_extension_rule_regex",
+"severity": "file_extension_rule_severity"
+},
+"security/waf.url-protection/url-access-rule": {
+"action": "url_access_rule_action",
+"exception": "exception_name",
+"severity": "url_access_rule_severity",
+"url-pattern": "url_access_rule_regex"
+},
+"security/waf.xml-validation-detection": {
+"action": "action",
+"exception": "exception_id",
+"format-checks": "xml_format_checks",
+"limit-checks": "xml_limit_checks",
+"limit-max-attr-name-len": "limit_max_attr_name_len",
+"limit-max-attr-num": "limit_max_attr",
+"limit-max-attr-value-len": "limit_max_attr_value_len",
+"limit-max-cdata-len": "limit_max_cdata_len",
+"limit-max-elem-child-num": "limit_max_elem_child",
+"limit-max-elem-depth-num": "limit_max_elem_depth",
+"limit-max-elem-name-len": "limit_max_elem_name_len",
+"limit-max-namespace-num": "limit_max_namespace",
+"limit-max-namespace-url-len": "limit_max_namespace_uri_len",
+"schema-checks": "xml_schema_checks",
+"severity": "severity",
+"soap-format-checks": "soap_format_checks",
+"soap_wsdl_id": "soap_wsdl_id",
+"sql-injection-checks": "xml_sql_injection_checks",
+"wsdl-checks": "soap_wsdl_checks",
+"xml-schema-id": "xml_schema_id",
+"xss-checks": "xml_xss_checks"
+}
+}

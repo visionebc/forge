@@ -1,0 +1,28 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Testing overview{% endblock %}
+{% block crumbs %} › Testing overview{% endblock %}
+{% block doc %}
+<h1>Testing overview &amp; results</h1>
+<p class="muted">Discovered = every <code>#[test]</code>/<code>#[tokio::test]</code> in the source. Documented = has a current human test analysis. Executed / passed / failed = parsed from the newest <code>cargo test</code> log in <code>test-results/</code> (written by <code>scripts/run-tests.sh</code>). Nothing here is estimated.</p>
+<div class="f-grid k" style="margin-bottom:1rem">
+  <div class="f-kpi"><div class="l">Discovered</div><div class="v">{{ s.tests }}</div></div>
+  <div class="f-kpi"><div class="l">Documented</div><div class="v">{{ s.tests_documented }}</div></div>
+  <div class="f-kpi"><div class="l">Executed (last log)</div><div class="v">{{ s.tests_executed }}</div></div>
+  <div class="f-kpi"><div class="l">Passed</div><div class="v" style="color:var(--f-ok)">{{ s.passed }}</div></div>
+  <div class="f-kpi"><div class="l">Failed</div><div class="v" style="color:var(--f-bad)">{{ s.failed }}</div></div>
+  <div class="f-kpi"><div class="l">Skipped / not executed</div><div class="v">{{ s.skipped }} / {{ s.not_executed }}</div></div>
+  <a class="f-kpi" href="/docs/dev/coverage"><div class="l">Line coverage (llvm-cov)</div><div class="v">{% if summary %}{{ summary.lines.percent|round(1) }}%{% else %}—{% endif %}</div><div class="d">{% if summary %}{{ summary.lines.covered }}/{{ summary.lines.count }} lines · {{ cov_at }}{% else %}not measured yet{% endif %}</div></a>
+  <div class="f-kpi"><div class="l">Functions reached (static)</div><div class="v">{{ s.tested_direct + s.tested_indirect }}/{{ s.prod_functions }}</div><div class="d">{{ s.untested }} not reached</div></div>
+</div>
+{% if last %}<p class="small">Last run: {% if last.ok %}<span class="badge-f b-ok">all passed</span>{% else %}<span class="badge-f b-bad">failures</span>{% endif %} {{ last.passed }} passed · {{ last.failed }} failed · commit <span class="mono">{{ last.commit }}</span> · {{ last.finished_at }} · log <span class="mono">{{ last.log }}</span></p>{% endif %}
+<section class="f-card" id="failed"><h2>Failed tests &amp; analysis</h2>
+{% for x in failed %}<div class="badbox"><b>{{ d.fnlink(x.f.id, x.f.name) }}</b> {{ d.src(x.f.file, x.f.line) }} · log {{ x.r.log }}<pre class="small">{{ x.r.message }}</pre></div>{% else %}<p><span class="badge-f b-ok"><i class="bi bi-check2" aria-hidden="true"></i>no failing test in the newest log</span></p>{% endfor %}
+<p class="muted small">Historical failures and their root causes are listed in Test results / Gaps.</p></section>
+<div class="f-grid two">
+<section class="f-card"><h2>Results by category</h2><table class="f-table small"><thead><tr><th>Category</th><th>Tests</th><th>Passed</th></tr></thead><tbody>{% for c in by_cat %}<tr><td><a href="/docs/dev/tests?category={{ c.cat }}">{{ c.cat }}</a></td><td>{{ c.n }}</td><td>{{ c.passed }}</td></tr>{% endfor %}</tbody></table><p class="muted small">A test can carry several categories.</p></section>
+<section class="f-card" id="results"><h2>Run history ({{ runs|length }} recorded runs)</h2><table class="f-table small"><thead><tr><th>Run (UTC)</th><th>Passed</th><th>Failed</th><th>Ignored</th></tr></thead><tbody>{% for r in runs|reverse %}<tr><td class="mono">{{ r.at }}</td><td>{{ r.passed }}</td><td>{% if r.failed %}<span style="color:var(--f-bad)">{{ r.failed }}</span>{% else %}0{% endif %}</td><td>{{ r.ignored }}{% if r.compile_error %} <span class="badge-f b-bad">compile error</span>{% endif %}</td></tr>{% endfor %}</tbody></table></section>
+</div>
+<section class="f-card f-scroll"><h2>Coverage by module</h2><table class="f-table small"><thead><tr><th>Module</th><th>Tests in module</th><th>Functions reached (static)</th><th>Lines executed (llvm-cov)</th></tr></thead><tbody>
+{% for m in by_module if m.fn_total %}<tr><td><a class="mono" href="/docs/dev/module?name={{ m.module|urlencode }}">{{ m.module }}</a></td><td>{{ m.tests }}</td><td>{{ m.fn_tested }}/{{ m.fn_total }}</td><td>{% if m.lines_total %}{{ m.lines_covered }}/{{ m.lines_total }} ({{ ((m.lines_covered * 100) / m.lines_total)|round|int }}%){% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table></section>
+<p class="small"><b>How to run:</b> on the server <code>bash scripts/run-tests.sh</code> (full suite, records the log + summary); a single test: <code>FORGE_TEST_CONFIG=/etc/forge/forge-test.toml cargo test --release -p forge-server &lt;name&gt; -- --test-threads=1</code>. Details: Test strategy &amp; execution.</p>
+{% endblock %}

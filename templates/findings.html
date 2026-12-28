@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "findings" %}
+{% block title %}Findings{% endblock %}
+{% block content %}
+<h1>Findings</h1>
+<p class="muted">Findings turn manual, AI or tool observations into reviewed results. The <b>source</b> stays explicit and a finding is only <b>validated</b> by a human — a tool alert or an AI hypothesis is never a confirmed vulnerability on its own.</p>
+<div class="row-f f-toolbar">
+  <form method="get" class="row-f">
+    <select class="form-f" name="e" aria-label="Filter by engagement"><option value="">all engagements</option>{% for g in engagements %}<option value="{{ g.id }}" {% if e==g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select>
+    <button class="btn-f" type="submit"><i class="bi bi-funnel" aria-hidden="true"></i>Filter</button>
+  </form>
+  <div class="f-actions">{% if 'engagements.edit' in me.perms %}<button class="btn-f primary" type="button" data-dialog="new"><i class="bi bi-flag" aria-hidden="true"></i>New finding</button>{% endif %}</div>
+</div>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Title</th><th>Severity</th><th>Status</th><th>Source</th><th>Engagement</th><th>Evidence</th><th>Updated</th></tr></thead><tbody>
+{% for r in rows %}<tr>
+  <td><a href="/manual/findings/{{ r.id }}">{{ r.title }}</a></td>
+  <td>{{ m.sev(r.severity) }}</td><td>{{ m.state(r.status) }}</td><td>{{ m.src(r.source) }}</td>
+  <td class="small">{{ r.engagement or "—" }}</td><td>{{ r.evidence }}</td><td class="small">{{ r.updated_at|ts }}</td></tr>
+{% else %}<tr><td colspan="7"><div class="f-empty">No findings yet.</div></td></tr>{% endfor %}
+</tbody></table></div>
+{% if 'engagements.edit' in me.perms %}
+<dialog class="f-dialog" id="new" aria-labelledby="nh">
+<form method="post" action="/manual/findings" class="f-col"><h2 id="nh">New finding</h2><input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="f" for="fe">Engagement</label>
+  <select class="form-f" id="fe" name="engagement_id" required>{% for c in choices %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+  <label class="f" for="ft">Title</label><input class="form-f" id="ft" name="title" required minlength="3" autofocus>
+  <div class="row-f">
+    <div><label class="f" for="fsev">Severity</label><select class="form-f" id="fsev" name="severity">{% for s in severities %}<option value="{{ s }}" {% if s=='medium' %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+    <div><label class="f" for="fsrc">Source</label><select class="form-f" id="fsrc" name="source"><option value="manual">manual</option><option value="ai_hypothesis">AI hypothesis</option><option value="tool">tool</option></select></div>
+    <div style="flex:2 1 200px"><label class="f" for="fcat">Category</label><input class="form-f" id="fcat" name="category" placeholder="e.g. CWE-89 / SQL injection"></div>
+  </div>
+  <label class="f" for="fd">Description</label><textarea class="form-f" id="fd" name="description" rows="3"></textarea>
+  <div class="f-actions"><button class="btn-f" formmethod="dialog" formnovalidate>Cancel</button><button class="btn-f primary">Create</button></div>
+</form></dialog>{% endif %}
+{% endblock %}

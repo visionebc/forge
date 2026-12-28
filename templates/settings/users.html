@@ -1,0 +1,44 @@
+{% extends "settings/_base.html" %}{% import "macros.html" as m %}
+{% block title %}Users · Settings{% endblock %}
+{% block settings %}
+{% macro permboxes(prefix, selected, catalog) -%}
+<fieldset class="f-perms"><legend class="f">Operator permissions <span class="muted">(ignored for admins: they hold all)</span></legend>
+{% for p in catalog if not p.admin_only %}<label class="f-check"><input type="checkbox" name="p_{{ p.key }}" {% if p.key in selected %}checked{% endif %}><span><span class="mono">{{ p.key }}</span><span class="muted small"> — {{ p.label }}</span></span></label>{% endfor %}
+</fieldset>
+{%- endmacro %}
+<h1>Users</h1>
+<p class="muted">Local, directory and service accounts (service = API keys only, created in <a href="/settings/tokens">API keys</a>; directory = signs in through <a href="/settings/auth-sources">Sign-in sources</a>). Level <b>admin</b> = everything (Settings, users, software update); level <b>operator</b> = only the permissions ticked below. See <a href="/settings/permissions">Permissions</a> for the full catalog.</p>
+<section class="f-card">
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>User</th><th>Name</th><th>Level</th><th>Permissions</th><th>Status</th><th>2FA</th><th>Trusted hosts</th><th>Last sign-in</th><th>Tokens</th><th></th></tr></thead><tbody>
+  {% for r in rows %}<tr>
+    <td class="mono nowrap">{{ r.username }}{% if r.id == me.id %} <span class="badge-f b-brand">you</span>{% endif %}{% if r.kind == "service" %} <span class="badge-f b-info" title="API keys only, no sign-in">service</span>{% elif r.auth_source != "local" %} <span class="badge-f b-neutral" title="password checked by the directory">{{ r.auth_source }}</span>{% endif %}{% if r.password_must_change %} <span class="badge-f b-warn" title="must choose a new password at next sign-in">pw due</span>{% endif %}</td><td>{{ r.display_name }}</td>
+    <td>{% if r.role == "admin" %}<span class="badge-f b-brand"><i class="bi bi-shield-fill-check" aria-hidden="true"></i>admin</span>{% else %}<span class="badge-f b-info"><i class="bi bi-person" aria-hidden="true"></i>operator</span>{% endif %}</td>
+    <td class="small">{% if r.role == "admin" %}all{% elif r.permissions %}{{ r.permissions|join(", ") }}{% else %}<span class="muted">read-only</span>{% endif %}</td>
+    <td>{{ m.bool(r.active, "active", "disabled") }}</td><td>{{ m.bool(r.totp_enabled, "on", "off") }}</td><td class="small">{% if r.trusted_hosts %}{{ r.trusted_hosts|length }}{% else %}any{% endif %}</td><td class="small">{{ r.last_login_at|ts if r.last_login_at else "never" }}</td><td>{{ r.tokens }}</td>
+    <td class="f-td-actions"><details class="f-rowedit"><summary class="btn-f"><i class="bi bi-pencil" aria-hidden="true"></i>Edit</summary>
+      <div class="f-rowedit-body">
+      <form method="post" action="/settings/users/{{ r.id }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="row-f"><div><label class="f" for="dn-{{ r.id }}">Display name</label><input class="form-f" id="dn-{{ r.id }}" name="display_name" value="{{ r.display_name }}"></div>
+          <div><label class="f" for="lv-{{ r.id }}">Level</label><select class="form-f" id="lv-{{ r.id }}" name="role" {% if r.id == me.id %}disabled{% endif %}><option value="operator" {% if r.role == "operator" %}selected{% endif %}>operator</option><option value="admin" {% if r.role == "admin" %}selected{% endif %}>admin</option></select>
+          {% if r.id == me.id %}<input type="hidden" name="role" value="admin"><span class="muted small">You cannot change your own level.</span>{% endif %}</div></div>
+        {{ permboxes("e", r.permissions, catalog) }}
+        <div class="f-actions"><button class="btn-f primary" type="submit">Save</button></div></form>
+      {% if r.kind == "human" and r.auth_source == "local" %}<form method="post" action="/settings/users/{{ r.id }}/password" class="row-f" style="margin-top:.8rem"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <div><label class="f" for="pw-{{ r.id }}">New password (<a href="/settings/password-policy">policy</a>; they must change it at next sign-in)</label><input class="form-f" id="pw-{{ r.id }}" name="password" type="password" minlength="12" autocomplete="new-password" required></div>
+        <div class="f-actions"><button class="btn-f" type="submit">Reset password</button></div></form>{% endif %}
+      <div class="f-actions">{% if r.totp_enabled %}<form method="post" action="/settings/users/{{ r.id }}/2fa-reset" class="inline" data-confirm="Clear two-factor authentication of {{ r.username }}? Their sessions end."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f" type="submit"><i class="bi bi-shield-x" aria-hidden="true"></i>Reset 2FA (lost device)</button></form>{% endif %}
+{% if r.id != me.id %}<form method="post" action="/settings/users/{{ r.id }}/toggle" class="inline" data-confirm="{{ 'Deactivate' if r.active else 'Activate' }} {{ r.username }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f {{ 'danger' if r.active }}" type="submit">{{ "Deactivate (ends sessions)" if r.active else "Activate" }}</button></form>{% endif %}</div>
+      </div></details></td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+<section class="f-card"><h2>Add user</h2>
+  <form method="post" action="/settings/users"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row-f"><div><label class="f" for="un">Username</label><input class="form-f mono" id="un" name="username" pattern="[a-z0-9._-]{3,40}" autocapitalize="none" required></div>
+      <div><label class="f" for="dn">Display name</label><input class="form-f" id="dn" name="display_name"></div>
+      <div><label class="f" for="ur">Level</label><select class="form-f" id="ur" name="role"><option value="operator" selected>operator</option><option value="admin">admin</option></select></div></div>
+    <div class="row-f"><div><label class="f" for="up">Initial password (≥ 12)</label><input class="form-f" id="up" name="password" type="password" minlength="12" autocomplete="new-password" required></div>
+      <div><label class="f" for="uc">Confirm password</label><input class="form-f" id="uc" name="confirm" type="password" minlength="12" autocomplete="new-password" required></div></div>
+    {{ permboxes("n", defaults, catalog) }}
+    <div class="f-actions"><button class="btn-f primary" type="submit"><i class="bi bi-person-plus" aria-hidden="true"></i>Create user</button></div></form>
+</section>
+{% endblock %}

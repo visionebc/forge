@@ -1,0 +1,18 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Function reference{% endblock %}
+{% block crumbs %} › Function reference{% endblock %}
+{% block doc %}
+<h1>Function reference</h1>
+<p class="muted">Every function and method in the maintained Rust source (public, private, helpers, handlers, tests). {{ n }} of {{ total }} shown. "Tested" is static reachability from tests (direct call / handler hit, or indirect through the call graph) — see <a href="/docs/dev/coverage">Coverage</a> for executed lines.</p>
+<form class="row-f f-card" method="get">
+  <div style="flex:3 1 220px"><label class="f" for="q">Search name or purpose</label><input class="form-f" id="q" name="q" value="{{ q.q }}"></div>
+  <div><label class="f" for="mo">Module</label><select class="form-f" id="mo" name="module"><option value="">all</option>{% for m in mods %}<option {% if q.module == m %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></div>
+  <div><label class="f" for="ki">Kind</label><select class="form-f" id="ki" name="kind"><option value="">all</option>{% for k in kinds %}<option {% if q.kind == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></div>
+  <div><label class="f" for="stt">Documentation</label><select class="form-f" id="stt" name="status"><option value="">all</option>{% for k in ["documented","stale","extracted"] %}<option {% if q.status == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></div>
+  <div><label class="f" for="te">Tested</label><select class="form-f" id="te" name="tested"><option value="">all</option>{% for k in ["direct","indirect","none","test code"] %}<option {% if q.tested == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></div>
+  <div style="flex:0 0 auto"><button class="btn-f primary">Filter</button></div>
+</form>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Function</th><th>Module</th><th>Kind</th><th>Location</th><th>Purpose</th><th>Calls / callers</th><th>Docs</th><th>Tested</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ d.fnlink(r.id, (r.owner ~ "::" if r.owner else "") ~ r.name) }}</td><td class="small">{{ r.module }}</td><td class="small">{{ r.kind }}{% if r.visibility != "private" %} · {{ r.visibility }}{% endif %}</td><td>{{ d.src(r.file, r.line, r.end) }}</td><td class="small">{{ r.purpose }}</td><td class="small">{{ r.calls }} / {{ r.callers }}</td><td>{{ d.docst(r.doc_status) }}</td><td>{{ d.tested(r.tested) }}{% if r.result %} {{ d.result(r.result) }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">No function matches.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

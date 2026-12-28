@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}FORGE{% endblock %} · FORGE</title>
+<link rel="icon" href="/static/forge-logo.png">
+<link rel="stylesheet" href="/static/vendor/bootstrap-icons/bootstrap-icons.min.css">
+<link rel="stylesheet" href="/static/forge.css?v={{ version }}-20">
+<script src="/static/forge.js?v={{ version }}-17"></script>
+{% block head %}{% endblock %}
+</head>
+<body>
+{% import "macros.html" as m %}
+{% set nav_active = active|default("") %}
+{# Chrome follows SATOM: top bar (toggle · brand · search · user menu), sidebar with Settings at the bottom, footer under the content. #}
+<header class="f-topbar">
+  <button class="f-topbar-btn" id="burger" type="button" aria-label="Toggle navigation" aria-controls="side" aria-expanded="true"><i class="bi bi-list" aria-hidden="true"></i></button>
+  <a class="f-topbar-brand" href="/" aria-label="FORGE home"><img src="/static/forge-logo.png" alt=""><b>FORGE</b></a>
+  <div class="f-topbar-spacer"></div>
+  <form class="f-topbar-search" action="/docs/search" method="get" role="search" {% if not dsec %}target="_blank"{% endif %}>
+    <i class="bi bi-search" aria-hidden="true"></i><input name="q" placeholder="Search docs, functions, endpoints…" aria-label="Search documentation">
+  </form>
+  {% if me %}
+  <details class="f-menu f-user-menu">
+    <summary class="f-topbar-btn" aria-label="User menu"><span class="f-avatar" aria-hidden="true">{{ me.username[:1]|upper }}</span><span class="f-user-name">{{ me.username }}</span><i class="bi bi-chevron-down small" aria-hidden="true"></i></summary>
+    <div class="f-menu-panel" role="menu">
+      <div class="f-menu-head"><b>{{ me.username }}</b><span class="badge-f b-brand">{{ me.role }}</span></div>
+      <a href="/account" role="menuitem"><i class="bi bi-person" aria-hidden="true"></i>Profile</a>
+      <a href="/docs" role="menuitem" target="_blank" rel="noopener"><i class="bi bi-book" aria-hidden="true"></i>Documentation <i class="bi bi-box-arrow-up-right small" aria-hidden="true"></i></a>
+      <div class="f-menu-row"><span class="f-menu-label"><i class="bi bi-circle-half" aria-hidden="true"></i>Theme</span>
+        <div class="f-seg" role="radiogroup" aria-label="Theme">
+          <button type="button" role="radio" data-theme-set="system" title="System" aria-label="System theme"><i class="bi bi-display" aria-hidden="true"></i></button>
+          <button type="button" role="radio" data-theme-set="light" title="Light" aria-label="Light theme"><i class="bi bi-sun" aria-hidden="true"></i></button>
+          <button type="button" role="radio" data-theme-set="dark" title="Dark" aria-label="Dark theme"><i class="bi bi-moon-stars" aria-hidden="true"></i></button>
+        </div></div>
+      <hr>
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="f-menu-item f-danger" type="submit" role="menuitem"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sign out</button></form>
+    </div>
+  </details>
+  {% endif %}
+</header>
+<div class="f-shell">
+  {% block sidebar %}
+  <aside class="f-side" id="side" aria-label="Main navigation">
+    <nav class="f-nav">
+      <a href="/" class="{{ 'active' if nav_active == 'dash' }}"><i class="bi bi-speedometer2" aria-hidden="true"></i>Dashboard</a>
+      <h4>Research</h4>
+      <a href="/cves" class="{{ 'active' if nav_active == 'cves' }}"><i class="bi bi-bug" aria-hidden="true"></i>CVE intelligence</a>
+      <a href="/research" class="{{ 'active' if nav_active == 'research' }}"><i class="bi bi-journal-text" aria-hidden="true"></i>Research cases</a>
+      <a href="/ai/chat" class="{{ 'active' if nav_active == 'ai_chat' }}"><i class="bi bi-chat-dots" aria-hidden="true"></i>ATLAS chat</a>
+      <a href="/ai/review" class="{{ 'active' if nav_active == 'ai_review' }}"><i class="bi bi-stars" aria-hidden="true"></i>AI review{% if me and me.ai_pending %}<span class="f-nav-alert" title="{{ me.ai_pending }} AI proposal(s) waiting for review"><i class="bi bi-info-circle-fill" aria-hidden="true"></i><span class="f-sr">{{ me.ai_pending }} waiting for review</span></span>{% endif %}</a>
+      <h4>Engineering</h4>
+      <a href="/signatures" class="{{ 'active' if nav_active == 'sigs' }}"><i class="bi bi-braces" aria-hidden="true"></i>Signatures</a>
+      <a href="/controls" class="{{ 'active' if nav_active == 'controls' }}"><i class="bi bi-sliders" aria-hidden="true"></i>Device controls</a>
+      <a href="/feeds" class="{{ 'active' if nav_active == 'feeds' }}"><i class="bi bi-rss" aria-hidden="true"></i>Threat feeds</a>
+      <a href="/corpus" class="{{ 'active' if nav_active == 'corpus' }}"><i class="bi bi-list-check" aria-hidden="true"></i>Test corpus</a>
+      <a href="/capabilities" class="{{ 'active' if nav_active == 'caps' }}"><i class="bi bi-cpu" aria-hidden="true"></i>Capabilities &amp; lab</a>
+      <h4>Release</h4>
+      <a href="/packages" class="{{ 'active' if nav_active == 'pkgs' }}"><i class="bi bi-box-seam" aria-hidden="true"></i>Packages</a>
+      <a href="/coverage" class="{{ 'active' if nav_active == 'cov' }}"><i class="bi bi-shield-check" aria-hidden="true"></i>Coverage</a>
+      <h4>Pentest</h4>
+      <a href="/engagements" class="{{ 'active' if nav_active == 'engagements' }}"><i class="bi bi-folder" aria-hidden="true"></i>Engagements</a>
+      <a href="/manual" class="{{ 'active' if nav_active == 'manual' }}"><i class="bi bi-terminal" aria-hidden="true"></i>Manual Lab</a>
+      <a href="/manual/proxy" class="{{ 'active' if nav_active == 'proxy' }}"><i class="bi bi-hdd-network" aria-hidden="true"></i>Proxy</a>
+      <a href="/manual/repeater" class="{{ 'active' if nav_active == 'repeater' }}"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Repeater</a>
+      <a href="/manual/fuzzer" class="{{ 'active' if nav_active == 'fuzzer' }}"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>Fuzzer</a>
+      <a href="/manual/history" class="{{ 'active' if nav_active == 'history' }}"><i class="bi bi-clock-history" aria-hidden="true"></i>HTTP history</a>
+      <a href="/manual/evidence" class="{{ 'active' if nav_active == 'evidence' }}"><i class="bi bi-paperclip" aria-hidden="true"></i>Evidence</a>
+      <a href="/manual/findings" class="{{ 'active' if nav_active == 'findings' }}"><i class="bi bi-flag" aria-hidden="true"></i>Findings</a>
+      <a href="/manual/tools" class="{{ 'active' if nav_active == 'tools' }}"><i class="bi bi-tools" aria-hidden="true"></i>Tool Manager</a>
+    </nav>
+    {# Bottom bar = footer height (--f-bar-h) so its top line continues the footer's. #}
+    <div class="f-side-foot">
+      {% if me and me.is_admin %}<a href="/settings" class="f-side-foot-link {{ 'active' if nav_active == 'settings' }}"><i class="bi bi-gear" aria-hidden="true"></i>Settings</a>{% else %}<span class="f-topbar-spacer"></span>{% endif %}
+      <a href="/jobs" class="f-icon-btn {{ 'active' if nav_active == 'jobs' }}" title="Background jobs" aria-label="Background jobs"><i class="bi bi-list-task" aria-hidden="true"></i></a>
+    </div>
+  </aside>
+  {% endblock %}
+  <div class="f-main">
+    <main class="f-content" id="main">
+      {% if msg %}<div class="flash" role="status">{{ msg }}</div>{% endif %}
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="f-footer">FORGE v{{ version }} — © {{ year }} <span class="muted">Firewall Optimization, Research &amp; Generation Engine</span>{% if me %} · <a href="/docs" target="_blank" rel="noopener"><i class="bi bi-book" aria-hidden="true"></i> Documentation <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>{% endif %}</footer>
+  </div>
+</div>
+</body>
+</html>

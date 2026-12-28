@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "tools" %}
+{% block title %}Tool Manager{% endblock %}
+{% block content %}
+<h1>Tool Manager</h1>
+<p class="muted">The approved Manual-Lab toolchain, its licences and real integration status. The inventory is fixed in the build (no package installation from the UI); every tool's traffic is forced through FORGE's single proxy egress so scope is enforced in one place.</p>
+<div class="row-f f-toolbar">
+  <p class="muted small">{{ tools|length }} tools</p>
+  <div class="f-actions"><a class="btn-f" href="/manual/tools/sbom"><i class="bi bi-filetype-txt" aria-hidden="true"></i>Download SBOM</a></div>
+</div>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Tool</th><th>Edition</th><th>Version</th><th>Licence</th><th>Status</th><th>Purpose</th></tr></thead><tbody>
+{% for t in tools %}<tr>
+  <td><b>{{ t.name }}</b><div class="muted small">{{ t.note }}</div>{% if t.url and 'engagements.edit' in me.perms %}<a class="btn-f" href="{{ t.url }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>Open {{ t.name }}</a>{% endif %}</td>
+  <td>{{ t.edition }}</td><td class="mono small">{{ t.version }}</td>
+  <td>{{ t.license }}<div class="small"><a href="{{ t.license_ref }}" target="_blank" rel="noopener">licence ref <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a></div></td>
+  <td>{{ m.state(t.status) }}</td><td class="small">{{ t.purpose }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+<p class="muted small">Licence policy: open-source and free Community editions only. Burp is Community Edition — never Professional, internal operators only, not redistributed. No paid licence is required for any core function.</p>
+{% endblock %}

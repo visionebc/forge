@@ -1,0 +1,18 @@
+{% extends "settings/_base.html" %}
+{% block title %}Trusted hosts · Settings{% endblock %}
+{% block settings %}
+<h1>Trusted hosts</h1>
+<p class="muted">Per account, the source addresses allowed to sign in (like FortiWeb/FortiGate administrator trusted hosts). Empty = any source. Applies at sign-in and to every request made with that account's API tokens; a refused sign-in looks like a wrong password to the client and is recorded in the <a href="/settings/audit?q=auth.login_failed">audit trail</a> with the real reason.</p>
+<div class="okbox small">You are connected from <b class="mono">{{ client_ip or "unknown" }}</b>. Your own list must include it (anti-lockout). Locked out anyway: <code>forge user-unlock &lt;username&gt;</code> on the server clears trusted hosts and 2FA.</div>
+<section class="f-card">
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>User</th><th>Level</th><th>Allowed sources</th><th style="width:45%">Edit (one IP or CIDR per line, max {{ max }})</th></tr></thead><tbody>
+  {% for r in rows %}<tr>
+    <td class="mono">{{ r.username }}{% if r.id == me.id %} <span class="badge-f b-brand">you</span>{% endif %}{% if not r.active %} <span class="badge-f b-neutral">disabled</span>{% endif %}</td>
+    <td>{{ r.role }}</td>
+    <td class="small">{% if r.trusted_hosts %}<span class="mono">{{ r.trusted_hosts|join(", ") }}</span>{% else %}<span class="badge-f b-warn"><i class="bi bi-globe" aria-hidden="true"></i>any</span>{% endif %}</td>
+    <td><form method="post" action="/settings/trusted-hosts/{{ r.id }}" class="row-f"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <div><label class="f" for="th-{{ r.id }}">Trusted hosts of {{ r.username }}</label><textarea class="form-f" id="th-{{ r.id }}" name="hosts" rows="2" placeholder="10.20.30.0/24&#10;192.0.2.10">{{ r.trusted_hosts|join("\n") }}</textarea></div>
+      <div class="f-actions"><button class="btn-f" type="submit">Save</button></div></form></td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}

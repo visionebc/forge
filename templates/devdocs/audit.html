@@ -1,0 +1,10 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Code audit{% endblock %}
+{% block crumbs %} › Code audit{% endblock %}
+{% block doc %}
+<h1>Code audit (generated heuristics)</h1>
+<p class="muted">Re-computed on every change: TODO/FIXME markers, long or branch-heavy functions, unwrap()/expect(), functions without a textual caller, handlers that write without an audit row, handlers no test reaches, module cycles. These are <b>heuristics with evidence</b>, not confirmed defects. Confirmed and analysed findings: Security audit (SEC-*) · Technical audit · Test gaps (T-REC-*) · <a href="/docs/dev/dependencies">Dependencies</a> (RustSec).</p>
+<p class="small">{% for k, v in by|items %}<span class="badge-f b-neutral">{{ k }}: {{ v }}</span> {% endfor %}</p>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>ID</th><th>Severity</th><th>Category</th><th>Component</th><th>Location</th><th>Description</th><th>Evidence</th><th>Impact</th><th>Recommended action</th></tr></thead><tbody>
+{% for f in findings %}<tr><td class="mono small">{{ f.id }}</td><td><span class="badge-f {{ 'b-bad' if f.severity == 'high' else ('b-warn' if f.severity == 'medium' else ('b-info' if f.severity == 'low' else 'b-neutral')) }}">{{ f.severity }}</span></td><td class="small">{{ f.category }}</td><td class="small">{{ f.component }}</td><td>{% if f.file %}{{ d.src(f.file, f.line) }}{% endif %}</td><td class="small">{{ f.description }}</td><td class="small mono">{{ f.evidence }}</td><td class="small">{{ f.impact }}</td><td class="small">{{ f.action }}</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

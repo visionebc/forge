@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "pkgs" %}
+{% block title %}{{ p.name }} {{ p.version }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/packages">← Packages</a></p>
+<h1>{{ p.name }} <span class="muted">{{ p.version }}</span></h1>
+<p>{% if verdict.valid %}<span class="badge-f b-ok"><i class="bi bi-shield-check" aria-hidden="true"></i>signature valid · key {{ verdict.key_id }}</span>{% else %}<span class="badge-f b-bad"><i class="bi bi-shield-x" aria-hidden="true"></i>{{ verdict.reason }}</span>{% endif %}
+<span class="muted small">built by {{ p.username }} · {{ p.created_at|ts }} · SHA-256 <span class="mono">{{ p.sha256 }}</span></span></p>
+{% if p.revoked_at %}<div class="badbox">Revoked {{ p.revoked_at|ts }}: {{ p.revoked_reason }}</div>{% endif %}
+<div class="row-f"><a class="btn-f primary" href="/packages/{{ p.id }}/download"><i class="bi bi-download" aria-hidden="true"></i>Download signed package</a>
+{% if ('packages.manage' in me.perms) and not p.revoked_at %}<form method="post" action="/packages/{{ p.id }}/revoke" class="row-f" data-confirm="Revoke this package? This cannot be undone."><input type="hidden" name="csrf" value="{{ csrf }}"><input class="form-f" name="reason" placeholder="Revocation reason" required aria-label="Revocation reason"><button class="btn-f danger">Revoke</button></form>{% endif %}</div>
+<section class="f-card" style="margin-top:1rem"><h2>Contents</h2>
+{% for s in p.envelope.manifest.signatures %}<details><summary class="mono">{{ s.slug }} v{{ s.version }} (rule {{ s.rule_id }})</summary>
+  <h3>Renderings</h3>{% for r in s.renderings %}<div>{{ r.engine }} {% if r.firmware %}<span class="mono small">{{ r.firmware }}</span>{% endif %} {{ m.bool(r.exportable, "exportable", "not exportable") }}
+    {% if r.basis %}<span class="badge-f {% if r.basis == 'measured' %}b-ok{% else %}b-neutral{% endif %}">{{ r.basis }}</span>{% endif %}
+    {% if r.engine in ["fortiweb", "fortigate", "fortigate_ips", "fortigate_waf", "fortiadc"] %}{% if (s.slug ~ "|" ~ r.firmware) in released %}<span class="badge-f b-ok"><i class="bi bi-patch-check" aria-hidden="true"></i>released</span>{% else %}<span class="badge-f">not released: no SATOM-verified deploy on this build</span>{% endif %}{% endif %}</div>{% endfor %}
+  <h3>Validation</h3>{% for v in s.validation %}<div class="small">{{ v.engine }} {{ m.state(v.status) }} TP/TN/FP/FN {{ v.summary.tp }}/{{ v.summary.tn }}/{{ v.summary.fp }}/{{ v.summary.fn_ }}</div>{% else %}<p class="muted small">none</p>{% endfor %}
+  <h3>Approvals</h3>{% for a in s.approvals %}<div class="small">{{ a.reviewer }}: {{ a.decision }} — {{ a.comment }}</div>{% endfor %}
+</details>{% endfor %}
+<h3 style="margin-top:1rem">Known limitations</h3><ul>{% for l in p.envelope.manifest.known_limitations %}<li>{{ l }}</li>{% endfor %}</ul>
+</section>
+<section class="f-card"><h2>Deployed via SATOM</h2>
+<p class="muted small">FORGE never writes into SATOM. SATOM pulls this package (it pins FORGE's signing keys), imports a signature or control for a FortiWeb, FortiGate or FortiADC, and deploys it from WAF › FORGE signatures: write, re-read, bind, undo on any failure. SATOM shows this package's verdict for the exact firmware of each device; its operator can deploy anyway, and that decision is audited. Read back from each paired SATOM on every inventory sync.</p>
+{% for s in satom %}<h3>{{ s.satom }} <span class="muted small mono">{{ s.base_url }}</span></h3>
+  {% if s.deployments_error %}<div class="badbox small">{{ s.deployments_error }}</div>{% endif %}
+  {% if s.items %}<table class="f-table"><thead><tr><th>Device</th><th>Signature or control</th><th>Rule</th><th>State</th><th>Verdict</th><th>When</th></tr></thead><tbody>
+  {% for d in s.items %}<tr><td>{{ d.appliance }}{% if d.lab %} <span class="badge-f">lab</span>{% endif %}<div class="mono small muted">{{ d.firmware }}</div></td><td class="mono">{{ d.signature }} v{{ d.signature_version }}</td><td class="mono small">{{ d.rule_name }}</td>
+    <td>{% if d.state == "deployed" %}<span class="badge-f b-ok">deployed</span>{% elif d.state == "deploy-failed" %}<span class="badge-f b-bad">deploy failed</span>{% else %}<span class="badge-f">imported</span>{% endif %}{% if d.group %} <span class="small muted">group {{ d.group }}{% if d.signature_policy %} → {{ d.signature_policy }}{% endif %}</span>{% endif %}</td>
+    <td>{% if d.verdict == "verified" %}<span class="badge-f b-ok">verified</span>{% elif d.verdict == "failed" %}<span class="badge-f b-bad">failed</span>{% if d.rolled_back %} <span class="small muted">rolled back</span>{% endif %}<div class="small muted">{% for st in d.steps %}{% if not st.ok %}{{ st.step }}: {{ st.error }} {% endif %}{% endfor %}</div>{% else %}<span class="muted small">—</span>{% endif %}</td>
+    <td class="small">{% if d.deployed_at %}{{ d.deployed_by }} · {{ d.deployed_at }}{% else %}{{ d.imported_by }} · {{ d.imported_at }}{% endif %}</td></tr>{% endfor %}
+  </tbody></table>{% elif not s.deployments_error %}<p class="muted small">Not imported on this SATOM{% if s.deployments_at %} (read {{ s.deployments_at|ts }}){% else %} (not read yet){% endif %}.</p>{% endif %}
+{% else %}<p class="muted small">No SATOM paired (Settings › Integrations › SATOM).</p>{% endfor %}
+</section>
+<section class="f-card"><h2>Manifest</h2><pre>{{ manifest_pretty }}</pre></section>
+{% endblock %}

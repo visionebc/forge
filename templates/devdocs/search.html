@@ -1,0 +1,11 @@
+{% extends "devdocs/_base.html" %}
+{% block title %}Search{% endblock %}
+{% block crumbs %} › Search{% endblock %}
+{% block doc %}
+<h1>Search documentation</h1>
+<form class="row-f f-card" method="get" role="search"><div style="flex:3 1 260px"><label class="f" for="q">Documents, functions, tests, modules, files, endpoints, tables</label><input class="form-f" id="q" name="q" value="{{ q }}" autofocus></div>
+<div><label class="f" for="k">Only</label><select class="form-f" id="k" name="kind"><option value="">everything</option>{% for k in ["doc","function","test","module","file","endpoint","table"] %}<option {% if kind == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></div>
+<div style="flex:0 0 auto"><button class="btn-f primary">Search</button></div></form>
+{% if q %}<p class="muted small">{{ results|length }} result(s) for “{{ q }}”.</p>
+<div class="f-card">{% for r in results %}<div style="border-bottom:1px solid var(--f-border);padding:.45rem 0"><span class="badge-f b-neutral">{{ r.kind }}</span> <a href="{{ r.href }}">{{ r.title }}</a> <span class="mono small muted">{{ r.where }}</span>{% if r.text %}<div class="small">{{ r.text }}</div>{% endif %}</div>{% else %}<div class="f-empty">Nothing found.</div>{% endfor %}</div>{% endif %}
+{% endblock %}

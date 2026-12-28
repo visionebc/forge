@@ -1,0 +1,15 @@
+{% extends "settings/_base.html" %}
+{% block title %}Permissions · Settings{% endblock %}
+{% block settings %}
+<h1>Permissions</h1>
+<p class="muted">Two levels. <b>Admin</b> holds every permission, including the admin-only ones. <b>Operator</b> holds only what an admin grants on <a href="/settings/users">Users</a>; an operator with no permission is read-only. Approving a signature version always needs someone other than its author — even for an admin.</p>
+<section class="f-card">
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>Area</th><th>Permission</th><th>What it allows</th><th>Admin</th><th>Operator</th><th>Operators holding it</th></tr></thead><tbody>
+  {% for p in catalog %}<tr><td class="small">{{ p.area }}</td><td class="mono">{{ p.key }}</td><td class="small">{{ p.label }}</td>
+    <td><span class="badge-f b-ok"><i class="bi bi-check2" aria-hidden="true"></i>always</span></td>
+    <td>{% if p.admin_only %}<span class="badge-f b-neutral"><i class="bi bi-lock" aria-hidden="true"></i>admin only</span>{% elif p.operator_default %}<span class="badge-f b-info">grantable · default</span>{% else %}<span class="badge-f b-warn">grantable</span>{% endif %}</td>
+    <td class="small">{% if p.admin_only %}—{% else %}{% for h in holders if h.key == p.key %}{{ h.n }}{% else %}0{% endfor %}{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="muted small">Active users: {% for c in counts %}{{ c.n }} {{ c.role }}{{ ", " if not loop.last }}{% endfor %}. Permissions are read on every request: a change applies to the user's next click. API tokens carry the owner's permissions only with the write scope; a read token holds none.</p>
+</section>
+{% endblock %}

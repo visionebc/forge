@@ -1,0 +1,11 @@
+[Unit]
+Description=FORGE web certificate runner (verify key, install, nginx -t, reload, health, roll back)
+After=nginx.service
+
+[Service]
+Type=oneshot
+User=root
+Environment=FORGE_CONFIG=/etc/forge/forge.toml
+Environment=RUST_LOG=warn
+ExecStart=/usr/local/bin/forge tls-run
+TimeoutStartSec=120

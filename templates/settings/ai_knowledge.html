@@ -1,0 +1,48 @@
+{% extends "settings/_base.html" %}
+{% block title %}Knowledge base (RAG) · Settings{% endblock %}
+{% block settings %}
+<h1>Knowledge base (RAG)</h1>
+<p class="muted">FORGE has one RAG (retrieval-augmented generation): for every message in <a href="/ai/chat">ATLAS chat</a> it looks up its own knowledge first and gives ATLAS the best passages, so the answer comes from FORGE's records and not from the model's memory.</p>
+{% if kb.error %}<div class="warnbox small">The embedding model did not answer, so ATLAS searches by words only (in English): {{ kb.error }}</div>{% endif %}
+<section class="f-card"><h2>What is in it</h2>
+  {% set about = [
+    ["doc", "Documentation", "Every page of Documentation, plus the changelog, cut at its headings."],
+    ["control", "Device controls", "The protections of FortiGate, FortiWeb and FortiADC: what each one is for, which CWE it answers, its warnings."],
+    ["device", "Device capabilities", "The limits of each exact firmware build, with where they come from."],
+    ["case", "Research cases", "Summary, root cause, preconditions, affected versions, mitigation and notes."],
+    ["signature", "Signatures", "Name, state, description, false positive notes and references of the current version."],
+    ["cve", "CVEs", "Vendor, product, description, CWE and whether it is known exploited (CISA KEV)."]
+  ] %}
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>Source</th><th>What FORGE takes from it</th><th>Passages</th><th>With vector</th></tr></thead><tbody>
+  {% for a in about %}{% set s = kb.sources|selectattr("source", "eq", a[0])|first %}<tr><td class="nowrap"><b>{{ a[1] }}</b></td><td class="small">{{ a[2] }}</td><td>{{ s.total if s else 0 }}</td><td>{{ s.embedded if s else 0 }}</td></tr>
+  {% endfor %}</tbody></table></div>
+  <p class="muted small">Never in it: chats, pentest traffic and findings, because not everyone who can chat may read them. Passwords and tokens found in a text are masked before it is stored.</p>
+</section>
+<div class="f-grid two">
+<section class="f-card"><h2>How a question is answered</h2>
+  <ol>
+    <li>FORGE searches the message in two ways: by meaning, so a question in Spanish finds a document in English, and by words.</li>
+    <li>It joins both lists and keeps the best {{ kb.passages }} passages, at most {{ kb.max_cves }} of them CVEs.</li>
+    <li>ATLAS receives those passages before any other record, with the order to answer from them, cite them as [n] and say so when they do not hold the answer.</li>
+    <li>The chat lists the passages under each answer: <b>Knowledge base consulted first</b>.</li>
+  </ol>
+</section>
+<section class="f-card"><h2>Who uses it, and its limits</h2>
+  <ul>
+    <li><b>ATLAS chat</b>: always, in every message.</li>
+    <li><b>Agent tasks</b>: no. Each agent works only from the record its task runs on (<a href="/settings/ai/agents">Agents &amp; skills</a>).</li>
+    <li>It updates by itself every 10 minutes and processes only what changed, so a new record can take that long to appear.</li>
+    <li>If the embedding model does not answer, ATLAS keeps working and searches by words only.</li>
+    <li>A cited passage can still be misread by the model: open it before you rely on the answer.</li>
+  </ul>
+</section>
+</div>
+<section class="f-card f-col"><h2>Embedding model</h2>
+  <form method="post" action="/settings/ai/knowledge" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row-f"><div><label class="f" for="kbp">Embedding provider</label><select class="form-f" id="kbp" name="provider"><option value="">The default provider</option>{% for p in providers %}<option value="{{ p.id }}" {% if p.id == kb.provider %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></div>
+      <div><label class="f" for="kbm">Embedding model</label><input class="form-f mono" id="kbm" name="model" value="{{ kb.model }}" required maxlength="200"></div></div>
+    <p class="muted small">Ollama: run <span class="mono">ollama pull bge-m3</span> on its server. Without vectors ATLAS still searches, by words.</p>
+    <div class="f-actions f-push"><button class="btn-f primary">Save and re-index</button></div>
+  </form>
+</section>
+{% endblock %}

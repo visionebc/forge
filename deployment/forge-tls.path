@@ -1,0 +1,10 @@
+[Unit]
+Description=FORGE web certificate requests (Settings > System > Web certificate)
+
+[Path]
+# The web console (user forge) drops <id>.json here; the root runner consumes it.
+PathExistsGlob=/var/lib/forge/tls-requests/*.json
+Unit=forge-tls.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,19 @@
+{% extends "settings/_base.html" %}
+{% block title %}ATLAS chat · Settings{% endblock %}
+{% block settings %}
+<h1>ATLAS chat</h1>
+<p class="muted">How much ATLAS may do by itself in <a href="/ai/chat">ATLAS chat</a>. It applies to every user's chats from the next answer on. Whatever the mode, an action runs with the permissions of the person chatting, is written to the audit trail, at most {{ max_actions }} per answer and {{ auto_per_hour }} automatic per user and hour (above that they wait for a click). No mode can approve, sign, publish, deploy or close a case.</p>
+<section class="f-card f-col"><h2>Autonomy</h2>
+  <form method="post" action="/settings/ai/chat" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+    {% set text = {
+      "propose": ["Propose (recommended)", "Every action — open a research case, escalate to an agent — appears as a card with Run / Dismiss. Nothing happens until the person clicks."],
+      "reversible": ["Run reversible actions", "Escalations to specialist agents run at once (their output still waits in AI review and the task can be cancelled). Opening a research case waits for a click."],
+      "auto": ["Run everything allowed", "ATLAS opens research cases and escalates on its own. A model mistake leaves real records behind (cases are closed, not deleted)."]} %}
+    {% for mo in modes %}
+    <label style="display:block;padding:.5rem 0;border-bottom:1px solid var(--f-border)"><input type="radio" name="autonomy" value="{{ mo }}" {% if mo == autonomy %}checked{% endif %}> <b>{{ text[mo][0] }}</b><br><span class="muted small">{{ text[mo][1] }}</span></label>
+    {% endfor %}
+    <div class="f-actions f-push"><button class="btn-f primary">Save</button></div>
+  </form>
+</section>
+<p class="muted">Before each answer ATLAS consults the <a href="/settings/ai/knowledge">knowledge base (RAG)</a>. The agents it can escalate to are in <a href="/settings/ai/agents">Agents &amp; skills</a>.</p>
+{% endblock %}

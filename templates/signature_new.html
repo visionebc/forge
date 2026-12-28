@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% set active = "sigs" %}
+{% block title %}New signature{% endblock %}
+{% block content %}
+<p class="small"><a href="/signatures">← Signatures</a></p>
+<h1>{% if control %}New control: {{ control.title }}{% else %}New signature{% endif %}</h1>
+{% if control %}<p class="muted">{{ control.product }} · <span class="mono">{{ control.kind }}</span> — {{ control.use }}</p>
+{% for w in control.warnings %}<div class="warnbox small">{{ w }}</div>{% endfor %}{% endif %}
+<form class="f-card" method="post" action="/signatures"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="row-f">
+    <div><label class="f" for="sl">Slug (a-z 0-9 -, 3-40)</label><input class="form-f mono" id="sl" name="slug" pattern="[a-z0-9-]{3,40}" required></div>
+    <div><label class="f" for="cs">Research case (optional)</label><select class="form-f" id="cs" name="case_id"><option value="">—</option>{% for c in cases %}<option value="{{ c.id }}" {% if case == c.id %}selected{% endif %}>{{ c.title }}</option>{% endfor %}</select></div>
+  </div>
+  <label class="f" for="doc">{% if control %}Control document (JSON, schema <a href="/docs/FORGE_CONTROL_FORMAT">forge.control/1</a>){% else %}Canonical document (JSON, schema <a href="/docs/FORGE_SIGNATURE_FORMAT">forge.signature/1</a>){% endif %}</label>
+  <textarea class="form-f" id="doc" name="doc" rows="22" spellcheck="false">{{ example }}</textarea>
+  {% if control %}<p class="muted small">Checked field by field against the captured configuration schema of {{ control.product }}. <code>$N</code>, <code>$RID</code> and the other <code>$</code> names are filled in for each device; keep them.</p>
+  {% else %}<p class="muted small">Validated server-side: strict schema (unknown fields rejected), PCRE2 compilation of every <code>rx</code>, no mixed request/response targets, references format.</p>{% endif %}
+  <div class="f-actions"><button class="btn-f primary">Create draft</button></div>
+</form>
+{% if fields %}<section class="f-card"><h2>Fields each object accepts</h2>
+  {% for t in fields %}<details><summary class="mono">{{ t.collection }}</summary><div class="f-scroll"><table class="f-table"><thead><tr><th>Field</th><th>Type</th><th>Limits</th><th>Values</th></tr></thead><tbody>
+  {% for x in t.fields %}<tr><td class="mono">{{ x.name }}</td><td>{{ x.type }}{% if x.multi %} (several){% endif %}</td><td class="small">{% if x.size %}≤ {{ x.size }} characters{% elif x.max is not none %}{{ x.min }} – {{ x.max }}{% endif %}</td><td class="small mono">{{ (x.options or [])|join(" · ") }}</td></tr>{% endfor %}
+  </tbody></table></div></details>{% endfor %}</section>{% endif %}
+{% endblock %}

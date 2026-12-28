@@ -1,0 +1,24 @@
+{% extends "settings/_base.html" %}{% import "macros.html" as m %}
+{% block title %}Package signing keys · Settings{% endblock %}
+{% block settings %}
+<h1>Package signing keys</h1>
+<p class="muted">Ed25519 keys that sign FORGE <b>signature packages</b> (forge.package/1). The private half is a sealed file on this server; it is not in the database or in backups. Not to be confused with the software-update trust anchor (<a href="/settings/update">Software update</a>).</p>
+{% if problem %}<p><span class="badge-f b-warn">cannot sign</span> {{ problem }}</p>{% endif %}
+<form class="f-card" method="post" action="/settings/signing/rotate" data-confirm="Create a new signing key? SATOM must pin the keys again before it accepts new packages and releases."><input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2><i class="bi bi-key" aria-hidden="true"></i> {{ "Replace the key" if keys else "Create the key" }}</h2>
+  <p class="small muted">The active key is retired and its private half deleted; the packages it signed stay valid. A retired key is <b>still trusted</b>: if a copy of it leaked, also revoke it below. Afterwards, in SATOM: Settings › Connected products — FORGE packages › <b>Save and pin signing keys</b>. Until then SATOM treats nothing as released.</p>
+  <div class="f-actions"><button class="btn-f primary" type="submit">{{ "Replace" if keys else "Create" }} signing key</button></div>
+</form>
+<section class="f-card">
+  <h2>Keys</h2>
+  {% for k in keys %}<div style="border-bottom:1px solid var(--f-border);padding:.5rem 0"><span class="mono">{{ k.key_id }}</span> {% if k.revoked_at %}<span class="badge-f b-bad">revoked</span>{% else %}{{ m.bool(k.active, "active", "retired") }}{% endif %} <span class="small muted">created {{ k.created_at|ts }} · {{ k.packages }} valid package{% if k.packages != 1 %}s{% endif %}</span>
+    <div class="mono small muted">ed25519 public key (base64): {{ k.public_key_b64 }}</div>
+    {% if k.revoked_at %}<div class="small">Revoked {{ k.revoked_at|ts }}: {{ k.revoked_reason }}</div>
+    {% else %}<form method="post" action="/settings/signing/{{ k.key_id }}/revoke" data-confirm="Revoke key {{ k.key_id }}? This cannot be undone."><input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="f" for="r-{{ k.key_id }}">Reason to revoke (if the key leaked)</label><input class="form-f" id="r-{{ k.key_id }}" name="reason" minlength="5" maxlength="300" required>
+      {% if k.active %}<p class="small muted">This is the active key: revoking it also revokes the packages it signed. To keep them, replace the key first.</p>
+      {% elif k.packages %}<label class="f-check"><input type="checkbox" name="resign" checked><span>Sign its {{ k.packages }} valid package{% if k.packages != 1 %}s{% endif %} again with the active key (same content). Unticked, they are revoked.</span></label>{% endif %}
+      <div class="f-actions"><button class="btn-f danger" type="submit">Revoke key</button></div></form>{% endif %}</div>
+  {% else %}<div class="f-empty">No key yet. FORGE cannot build packages until you create one.</div>{% endfor %}
+</section>
+{% endblock %}

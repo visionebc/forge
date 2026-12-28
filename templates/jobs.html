@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "jobs" %}
+{% block title %}Jobs{% endblock %}
+{% block content %}
+<div data-autorefresh="10"></div>
+<h1>Background jobs</h1>
+<p class="muted">Persisted queue in PostgreSQL: 3 workers, <code>FOR UPDATE SKIP LOCKED</code>, exponential back-off, max attempts, and recovery after restart (rows left running are re-queued). Refreshes every 10 s.</p>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>#</th><th>Kind</th><th>Status</th><th>Attempts</th><th>Payload</th><th>Next run</th><th>Last error</th><th>Updated</th></tr></thead><tbody>
+{% for j in rows %}<tr><td class="mono">{{ j.id }}</td><td class="mono">{{ j.kind }}</td><td>{{ m.state(j.status) }}</td><td>{{ j.attempts }}/{{ j.max_attempts }}</td><td class="mono small">{{ j.payload|tojson }}</td><td class="small">{{ j.run_after|ts }}</td><td class="small" style="max-width:380px">{{ j.last_error }}</td><td class="small">{{ j.updated_at|ts }}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">No jobs yet.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

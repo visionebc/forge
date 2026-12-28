@@ -1,0 +1,8 @@
+{% extends "devdocs/_base.html" %}
+{% block title %}{{ file.path }}{% endblock %}
+{% block crumbs %} › <a href="/docs/dev/files">Files</a> › {{ file.path }}{% endblock %}
+{% block doc %}
+<h1 class="mono" style="font-size:1.1rem">{{ file.path }}</h1>
+<p class="muted small">{{ file.language }} · {{ file.lines }} lines{% if file.purpose %} · {{ file.purpose }}{% endif %}{% if file.language == "Rust" %} · <a href="/docs/dev/module?name={{ file.module|urlencode }}">module page</a>{% endif %}</p>
+<div class="f-card f-src" style="padding:0">{% for l in lines %}<div id="L{{ l.n }}" class="{{ 'hl' if l.hl }}"><a class="ln" href="#L{{ l.n }}">{{ l.n }}</a><code>{{ l.t }}</code>{% if l.fn %}<a class="fnref small" href="/docs/dev/fn?id={{ l.fn|urlencode }}" title="function documentation"><i class="bi bi-journal-code" aria-hidden="true"></i></a>{% endif %}</div>{% endfor %}</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "settings/_base.html" %}
+{% block title %}Diagnostics · Settings{% endblock %}
+{% block settings %}
+<h1>Diagnostics</h1>
+<p class="muted">What should be true on this server and whether it is, with the fix for each failure. Read-only. Host <span class="mono">{{ host }}</span> · FORGE {{ version }} · {{ at }}.</p>
+<p><span class="badge-f b-ok">{{ summary.ok }} ok</span> <span class="badge-f b-warn">{{ summary.warn }} warning</span> <span class="badge-f b-bad">{{ summary.fail }} failed</span> <span class="badge-f b-neutral">{{ summary.info }} info</span>
+  · {% if net %}<a href="/settings/diagnostics">Run without network checks</a>{% else %}<a class="btn-f" href="/settings/diagnostics?net=1"><i class="bi bi-globe" aria-hidden="true"></i>Also test the CVE feeds over the network</a>{% endif %}
+  · <a href="/settings/diagnostics?format=json{{ '&net=1' if net }}">JSON</a></p>
+<section class="f-card">
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>Area</th><th>Check</th><th>State</th><th>Detail</th><th>Fix</th></tr></thead><tbody>
+  {% for c in checks %}<tr><td class="small">{{ c.area }}</td><td>{{ c.name }}</td>
+    <td>{% if c.status == "ok" %}<span class="badge-f b-ok">ok</span>{% elif c.status == "warn" %}<span class="badge-f b-warn">warning</span>{% elif c.status == "fail" %}<span class="badge-f b-bad">failed</span>{% else %}<span class="badge-f b-neutral">info</span>{% endif %}</td>
+    <td class="small">{{ c.detail }}</td><td class="small muted">{{ c.fix }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}

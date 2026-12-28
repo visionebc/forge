@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "fuzzer" %}
+{% block title %}Fuzz run{% endblock %}
+{% block content %}
+{% if r.status in ["queued","running"] %}<span data-autorefresh="4" hidden></span>{% endif %}
+<p class="muted small"><a href="/manual/fuzzer">← Fuzzer</a></p>
+<h1>Fuzz run {{ m.state(r.status) }}</h1>
+<p class="muted">{{ r.method }} <span class="mono">{{ r.url_template }}</span>
+  {% if r.engagement %}· <a href="/engagements/{{ r.engagement_id }}">{{ r.engagement }}</a>{% endif %}
+  · {{ r.sent }} / {{ r.payloads_total }} sent{% if r.finished_at %} · finished {{ r.finished_at|ts }}{% endif %}</p>
+{% if r.status in ["queued","running"] %}
+<form method="post" action="/manual/fuzzer/{{ r.id }}/stop" class="f-actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f danger"><i class="bi bi-stop-circle" aria-hidden="true"></i> Stop</button></form>
+<p class="muted small">This page refreshes while the run is in progress.</p>
+{% endif %}
+{% if r.error %}<div class="flash" role="status">{{ r.error }}</div>{% endif %}
+
+<div class="f-grid two">
+  <div class="f-card">
+    <h2>By status code</h2>
+    <table class="f-table"><thead><tr><th>Status</th><th>Count</th></tr></thead><tbody>
+    {% for s in status_rows %}<tr><td>{{ s.status }}</td><td>{{ s.count }}</td></tr>{% else %}<tr><td colspan="2"><div class="f-empty">No responses yet.</div></td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  <div class="f-card">
+    <h2>Response lengths seen</h2>
+    <p class="mono small">{% for l in lengths %}{{ l }}{% if not loop.last %} · {% endif %}{% else %}—{% endfor %}</p>
+    <p class="muted small">A length or status that stands out from the rest is where to look next.</p>
+  </div>
+</div>
+
+<div class="f-card">
+  <h2>Results</h2>
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>#</th><th>Payload</th><th>Status</th><th>Length</th><th>ms</th></tr></thead><tbody>
+  {% for e in r.results %}<tr>
+    <td class="small">{{ loop.index }}</td><td class="mono small">{{ e.payload }}</td>
+    <td>{% if e.status %}{{ e.status }}{% elif e.error %}<span class="badge-f b-bad" title="{{ e.error }}">error</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="small">{{ e.len if e.len is not none else "—" }}</td><td class="small">{{ e.ms if e.ms is not none else "—" }}</td></tr>
+  {% else %}<tr><td colspan="5"><div class="f-empty">No results yet.</div></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "research" %}
+{% block title %}Research cases{% endblock %}
+{% block content %}
+<h1>Research cases</h1>
+<p class="muted">A case tracks one vulnerability investigation: affected versions, root cause, preconditions, mitigation feasibility, evidence and notes (human or AI-accepted).</p>
+<div class="row-f f-toolbar">
+  <form method="post" action="/research/prefs"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="qs" value="{{ qs }}">
+    <input type="hidden" name="active_only" value="{{ '0' if active_only else '1' }}">
+    <button class="f-switch" role="switch" aria-checked="{{ 'true' if active_only else 'false' }}" title="Saved on your profile">Active cases only</button></form>
+  <div class="f-actions">{% if qs %}<a class="btn-f" href="/research">Clear filters</a>{% endif %}
+    {% if 'research.edit' in me.perms %}<button class="btn-f primary" type="button" data-dialog="new"><i class="bi bi-journal-plus" aria-hidden="true"></i>New research case</button>{% endif %}</div>
+</div>
+<form method="get" action="/research" role="search" data-autosubmit>
+<button class="f-sr" tabindex="-1">Filter</button>{# Enter in a text filter submits (implicit submission needs a submit button) #}
+<p class="muted small">{{ rows|length }} case{{ "" if rows|length == 1 else "s" }}{% if active_only %} · closed cases hidden{% endif %} · filter each column in the table header (text fields apply on Enter)</p>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Title</th><th>Status</th><th>Confidence</th><th>CVEs</th><th>Signatures</th><th>Review</th><th>Source</th><th>Owner</th><th>Updated</th></tr>
+<tr class="f-colf"><th>{{ m.coltext("f_title", "title", q.f_title) }}</th>
+  <th>{{ m.colsel("f_status", "status", ["open","analysis","reproduction","mitigation","poc","checked","closed"], q.f_status) }}</th>
+  <th>{{ m.colsel("f_conf", "confidence", ["unknown","low","medium","high"], q.f_conf) }}</th>
+  <th>{{ m.coltext("f_cve", "CVE", q.f_cve) }}</th><th></th>
+  <th>{{ m.colsel("f_review", "review", [["pending","waiting"],["done","complete"],["none","no AI tasks"]], q.f_review) }}</th>
+  <th>{{ m.colsel("f_source", "source", vals.source, q.f_source) }}</th><th>{{ m.colsel("f_owner", "owner", vals.owner, q.f_owner) }}</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a href="/research/{{ r.id }}">{{ r.title }}</a></td><td>{{ m.state(r.status) }}</td><td>{{ r.confidence }}</td><td class="mono small">{{ r.cves or "—" }}</td><td>{{ r.sigs }}</td>
+<td class="nowrap">{% if r.review_pending %}<span class="badge-f b-bad" title="AI proposals waiting for Accept/Reject"><i class="bi bi-info-circle-fill" aria-hidden="true"></i>{{ r.review_pending }} waiting</span>{% endif %}
+  {% if r.review_done %}<span class="badge-f b-ok" title="AI proposals already accepted or rejected"><i class="bi bi-check2" aria-hidden="true"></i>{{ r.review_done }} done</span>{% endif %}
+  {% if not r.review_pending and not r.review_done %}<span class="muted">—</span>{% endif %}</td>
+<td class="small">{{ r.source }}</td><td>{{ r.owner }}</td><td class="small">{{ r.updated_at|ts }}</td></tr>
+{% else %}<tr><td colspan="9"><div class="f-empty">{% if qs or active_only %}No cases match.{% else %}No research cases yet.{% endif %}</div></td></tr>{% endfor %}
+</tbody></table></div>
+</form>
+{% if 'research.edit' in me.perms %}
+<dialog class="f-dialog" id="new" aria-labelledby="new-h"{% if cve %} data-open{% endif %}>
+<form method="post" action="/research" class="f-col"><h2 id="new-h">New research case</h2><input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="f" for="t">Title</label><input class="form-f" id="t" name="title" required minlength="4" autofocus>
+  <label class="f" for="cv">CVE ids (comma or space separated)</label><input class="form-f mono" id="cv" name="cves" value="{{ cve or '' }}">
+  <label class="f" for="su">Summary</label><textarea class="form-f" id="su" name="summary" rows="3"></textarea>
+  <div class="f-actions"><button class="btn-f" formmethod="dialog" formnovalidate>Cancel</button><button class="btn-f primary">Create case</button></div>
+</form></dialog>{% endif %}
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "proxy" %}
+{% block title %}Proxy{% endblock %}
+{% block content %}
+<h1>Interception proxy</h1>
+<p class="muted">The single egress for the Manual Lab. Point a browser, Burp or any tool at it; FORGE refuses any destination outside the active engagement's scope before the request leaves, and records every request in the HTTP history.</p>
+
+{% if not configured %}
+<div class="f-card"><div class="f-empty">The proxy service is not configured on this host.</div></div>
+{% else %}
+<div class="f-grid two">
+  <div class="f-card f-col">
+    <h2>Session</h2>
+    {% if e %}
+    <p><span class="badge-f b-ok"><i class="bi bi-hdd-network" aria-hidden="true"></i>running</span> on <a href="/engagements/{{ e.id }}">{{ e.name }}</a>{% if e.client %} · {{ e.client }}{% endif %}</p>
+    {% if 'engagements.edit' in me.perms %}<form method="post" action="/manual/proxy/stop" class="f-actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f danger">Stop proxy</button></form>{% endif %}
+    {% else %}
+    <p><span class="badge-f b-neutral"><i class="bi bi-dash-circle" aria-hidden="true"></i>stopped</span> — nothing is proxied until you start a session. While stopped, every request is refused.</p>
+    {% if 'engagements.edit' in me.perms %}
+    <form method="post" action="/manual/proxy/start" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="f" for="eng">Engagement (authorised, active)</label>
+      <select class="form-f" id="eng" name="engagement" required>
+        <option value="">— choose —</option>
+        {% for g in choices %}<option value="{{ g.id }}" {% if not g.authorised %}disabled{% endif %}>{{ g.name }}{% if g.client %} · {{ g.client }}{% endif %}{% if not g.authorised %} (not authorised){% endif %}</option>{% endfor %}
+      </select>
+      <div class="f-actions"><button class="btn-f primary">Start proxy</button></div>
+    </form>{% else %}<p class="muted small">Needs the engagements.edit permission to start.</p>{% endif %}
+    {% endif %}
+  </div>
+
+  <div class="f-card f-col">
+    <h2>Connect a client</h2>
+    <ol class="muted">
+      <li>Set your browser/tool HTTP &amp; HTTPS proxy to this server, port <b>{{ port }}</b>.</li>
+      <li>When it asks for a proxy user and password: {% if client_password %}user <span class="mono">{{ client_user }}</span>, password <span class="mono">{{ client_password }}</span>{% else %}<span class="muted">shown to those with the engagements.edit permission</span>{% endif %}. ZAP and Burp opened from Tool Manager do not need it.</li>
+      <li>Install the CA certificate so HTTPS can be intercepted: {% if ca %}<a href="/manual/proxy/ca">download CA</a>.{% else %}<span class="muted">(the CA is generated on first start)</span>.{% endif %}</li>
+      <li>Browse the target; requests appear in <a href="/manual/history">HTTP history</a>.</li>
+    </ol>
+    <p class="muted small">Only test systems you are authorised to test. The proxy enforces the engagement scope; out-of-scope requests are refused.</p>
+  </div>
+</div>
+
+{% if e %}
+<div class="f-card">
+  <h2>Scope in force</h2>
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>Type</th><th>Host</th><th>Ports</th></tr></thead><tbody>
+  {% for r in rules %}<tr><td>{% if r.kind == "include" %}<span class="badge-f b-ok">include</span>{% else %}<span class="badge-f b-bad">exclude</span>{% endif %}</td><td class="mono">{{ r.host }}</td><td class="mono">{{ r.ports }}</td></tr>
+  {% else %}<tr><td colspan="3"><div class="f-empty">No scope — every request will be refused. Add scope on the engagement.</div></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

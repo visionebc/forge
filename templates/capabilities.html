@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "caps" %}
+{% block title %}Capabilities & lab{% endblock %}
+{% block content %}
+{% if probe_jobs and probe_jobs[0].status in ["queued","running"] %}<div data-autorefresh="8"></div>{% endif %}
+<h1>Adapter capabilities &amp; lab</h1>
+<p class="muted">What each engine and <b>exact firmware build</b> can express. Built-in profiles hold only documented or wire-confirmed facts. Per-build limits (regex length, accepted PCRE constructs, max conditions, accepted targets) are <b>measured</b> on the lab FortiWebs by write + readback — the device silently ignores or truncates some writes, so a 200 is never trusted. Without a measured profile FORGE refuses to export FortiWeb rules for that build.</p>
+<div class="f-grid two">
+  <section class="f-card"><h2>Profiles</h2>
+    <div class="f-scroll"><table class="f-table"><thead><tr><th>Engine</th><th>Firmware / build</th><th>Source</th><th>Regex max</th><th>Max cond.</th><th>Measured</th></tr></thead><tbody>
+    {% for p in rows %}<tr><td><a href="/capabilities/{{ p.id }}">{{ p.engine }}</a></td><td class="mono small">{{ p.firmware }}</td><td>{% if p.source_kind == "probe" %}<span class="badge-f b-ok"><i class="bi bi-rulers" aria-hidden="true"></i>measured</span>{% else %}<span class="badge-f b-neutral">{{ p.source_kind }}</span>{% endif %}</td>
+      <td class="mono">{{ p.regex_max_len if p.regex_max_len is not none else "unknown" }}</td><td class="mono">{{ p.max_conditions if p.max_conditions is not none else "unknown" }}</td><td class="small">{{ p.measured_at|ts }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  <section class="f-card"><h2>Lab FortiWebs</h2>
+    {% for lab in labs %}<table class="f-table" style="margin-bottom:.6rem"><tbody><tr><th>Host</th><td class="mono">{{ lab.host }}</td></tr><tr><th>Build</th><td class="mono small">{{ lab.firmware or "—" }}</td></tr><tr><th>User / VDOM</th><td>{{ lab.username }} / {{ lab.vdom }}</td></tr><tr><th>Traffic bench</th><td class="small">{% if lab.url %}<span class="mono">{{ lab.url }}</span> · policy <span class="mono">{{ lab.bench }}</span>{% else %}none: controls are written and re-read, no traffic is sent{% endif %}</td></tr><tr><th>Pinned TLS SHA-256</th><td class="mono small">{{ lab.fingerprint }}</td></tr><tr><th>Configured</th><td class="small">{{ lab.configured_at|ts if lab.configured_at else "—" }}</td></tr></tbody></table>{% else %}<div class="f-empty">No lab device configured.</div>{% endfor %}
+    <div class="warnbox small">LAB devices only. The probe creates and deletes <code>forge-probe-*</code> rules; a control test creates <code>forge-pt-*</code> objects, binds them to the bench policy, and restores it. Production changes go through SATOM, never from FORGE.</div>
+    {% if 'lab.probe' in me.perms and labs %}<form method="post" action="/capabilities/probe" class="f-actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f primary"><i class="bi bi-rulers" aria-hidden="true"></i>Measure every lab build</button></form>{% endif %}
+    {% for j in probe_jobs %}<div class="small" style="margin-top:.3rem">probe job #{{ j.id }} {{ m.state(j.status) }} {{ j.updated_at|ts }} <span class="muted">{{ j.last_error }}</span></div>{% endfor %}
+    {% if me.is_admin %}<p class="small" style="margin-top:.8rem"><a href="/settings/lab"><i class="bi bi-gear" aria-hidden="true"></i> Configure them in Settings › Lab devices</a></p>{% endif %}
+  </section>
+</div>
+{% endblock %}

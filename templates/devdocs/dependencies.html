@@ -1,0 +1,16 @@
+{% extends "devdocs/_base.html" %}
+{% block title %}Dependencies{% endblock %}
+{% block crumbs %} › Technical stack & dependencies{% endblock %}
+{% block doc %}
+<h1>Technical stack &amp; dependencies</h1>
+<p class="muted">Direct dependencies from the Cargo manifests ({{ lock_n }} packages resolved in <code>Cargo.lock</code>, including transitive ones). Front-end assets are vendored under <code>static/vendor/</code> (Bootstrap Icons, Mermaid, Chart.js, Inter). Runtime services: PostgreSQL 15, nginx, Docker (validation lab), systemd.</p>
+<section class="f-card"><h2>RustSec advisory scan (cargo audit)</h2>
+{% if audit %}<p class="small">Scanned {{ audit_at|ts }} · {{ audit.vulnerabilities.count }} vulnerabilit{{ "y" if audit.vulnerabilities.count == 1 else "ies" }} in the lockfile.</p>
+{% for v in audit.vulnerabilities.list %}<div class="warnbox small"><b class="mono">{{ v.advisory.id }}</b> · <span class="mono">{{ v.package.name }} {{ v.package.version }}</span> — {{ v.advisory.title }}</div>{% endfor %}
+{% for k, ws in audit.warnings|items %}{% for w in ws %}<div class="small"><span class="badge-f b-neutral">{{ k }}</span> <span class="mono">{{ w.package.name }} {{ w.package.version }}</span> {{ w.advisory.title if w.advisory else "" }}</div>{% endfor %}{% endfor %}
+<p class="small"><b>Verified 2026-12-20:</b> <code>cargo tree -i libsqlite3-sys</code> and <code>cargo tree -i rsa</code> print nothing — both crates are only listed in the lockfile (sqlx's optional SQLite/MySQL drivers) and are <b>not compiled</b> into FORGE. See SEC-019 in the security audit.</p>
+{% else %}<p class="muted">No scan recorded. Run <code>cargo audit --json &gt; /var/lib/forge/test-results/cargo-audit.json</code>.</p>{% endif %}</section>
+<section class="f-card f-scroll"><h2>Direct dependencies</h2><table class="f-table small"><thead><tr><th>Crate</th><th>Version</th><th>Features</th><th>Default features</th><th>Manifest</th><th>Section</th></tr></thead><tbody>
+{% for x in deps %}<tr><td class="mono">{{ x.name }}</td><td class="mono">{{ x.version }}</td><td class="mono">{{ x.features }}</td><td>{{ "yes" if x.default_features else "no" }}</td><td class="mono">{{ x.manifest }}</td><td>{{ x.section }}</td></tr>{% endfor %}</tbody></table>
+<p class="muted small">Rationale for each choice: technology decisions · dependency audit.</p></section>
+{% endblock %}

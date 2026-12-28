@@ -1,0 +1,11 @@
+target/
+node_modules/
+*.env
+.env*
+/secrets/
+*.key
+*.pem
+dist/
+/deployment/docker/secrets/
+/deployment/docker/tls/
+ruvector.db

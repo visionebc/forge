@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in · FORGE</title>
+<link rel="icon" href="/static/forge-logo.png"><link rel="stylesheet" href="/static/forge.css?v={{ version }}-9"><script src="/static/forge.js?v={{ version }}-9"></script></head>
+<body>
+<main class="login-wrap">
+  <form class="login-card" method="post" action="{{ '/login/2fa' if mfa else ('/login/password' if change else '/login') }}">
+    <img src="/static/forge-logo.png" alt="FORGE logo">
+    <h1 style="text-align:center;letter-spacing:.25em">FORGE</h1>
+    <p class="muted small" style="text-align:center;margin-top:0">Firewall Optimization, Research &amp; Generation Engine</p>
+    {% if err %}<div class="badbox" role="alert">{{ err }}</div>{% endif %}
+    {% if mfa %}
+    <p style="text-align:center"><i class="bi bi-shield-lock" aria-hidden="true"></i> Two-factor authentication for <b class="mono">{{ pending }}</b></p>
+    <label class="f" for="code">6-digit code from your authenticator app</label><input class="form-f mono" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus>
+    <button class="btn-f primary" type="submit" style="width:100%;justify-content:center;margin-top:1rem">Verify</button>
+    <p class="muted small" style="margin-top:1rem">The code changes every 30 seconds and works once. Lost the device? An admin can clear your 2FA in Settings › Users. <a href="/login">Start over</a></p>
+    {% elif change %}
+    <p style="text-align:center"><i class="bi bi-key" aria-hidden="true"></i> Choose a new password for <b class="mono">{{ pending }}</b></p>
+    <p class="muted small">Your password expired, or an administrator set it. Policy: {{ rules|join("; ") }}.</p>
+    <input type="hidden" name="username" value="{{ pending }}">
+    <label class="f" for="cu">Current password</label><input class="form-f" id="cu" name="current" type="password" autocomplete="current-password" required autofocus>
+    <label class="f" for="nw">New password</label><input class="form-f" id="nw" name="new" type="password" autocomplete="new-password" minlength="12" required>
+    <label class="f" for="cf">Confirm new password</label><input class="form-f" id="cf" name="confirm" type="password" autocomplete="new-password" minlength="12" required>
+    <label class="f" for="cc">Authenticator code <span class="muted small">(only if two-factor authentication is on)</span></label><input class="form-f mono" id="cc" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
+    <button class="btn-f primary" type="submit" style="width:100%;justify-content:center;margin-top:1rem">Change and sign in</button>
+    <p class="muted small" style="margin-top:1rem"><a href="/login">Start over</a></p>
+    {% else %}
+    <label class="f" for="u">Username</label><input class="form-f" id="u" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus>
+    <label class="f" for="p">Password</label><input class="form-f" id="p" name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <label class="small muted" style="display:flex;gap:.4rem;align-items:center;margin-top:.4rem"><input type="checkbox" id="showpw"> Show password</label>
+    <button class="btn-f primary" type="submit" style="width:100%;justify-content:center;margin-top:1rem">Sign in</button>
+    <p class="muted small" style="margin-top:1rem">Local or directory (LDAP / Active Directory / FortiAuthenticator) accounts. Five failed attempts lock the username for 5 minutes. Sessions expire after 12 hours.</p>
+    {% endif %}
+  </form>
+</main>
+</body></html>

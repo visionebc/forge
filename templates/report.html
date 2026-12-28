@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "engagements" %}
+{% block title %}Report — {{ e.name }}{% endblock %}
+{% block content %}
+<p class="muted small"><a href="/engagements/{{ e.id }}">← {{ e.name }}</a></p>
+<div class="row-f f-toolbar">
+  <h1>Engagement report</h1>
+  <div class="f-actions"><button class="btn-f" type="button" data-print><i class="bi bi-printer" aria-hidden="true"></i>Print</button></div>
+</div>
+<p class="muted">{{ e.name }}{% if e.client %} · {{ e.client }}{% endif %} — generated {{ generated }}</p>
+
+<div class="f-card">
+  <h2>Scope &amp; authorisation</h2>
+  <p>{{ m.bool(e.authorised, "authorised", "NOT authorised") }}{% if e.authorised_by_name %} — recorded by {{ e.authorised_by_name }} {{ e.authorised_at|ts }}{% endif %}</p>
+  <p>Host names in scope: {% if e.scope_by_name %}the name was enough; excluded and unlisted private addresses were refused{% else %}the IP address had to be in scope too{% endif %}.</p>
+  {% if e.summary %}<p>{{ e.summary }}</p>{% endif %}
+  <table class="f-table"><thead><tr><th>Rule</th><th>Host</th><th>Ports</th><th>Note</th></tr></thead><tbody>
+  {% for r in rules %}<tr><td>{{ m.bool(r.kind=='include', "include", "exclude") }}</td><td class="mono">{{ r.host }}</td><td class="mono">{{ r.ports }}</td><td class="small">{{ r.note }}</td></tr>
+  {% else %}<tr><td colspan="4"><div class="f-empty">No scope rules — nothing was in scope.</div></td></tr>{% endfor %}
+  </tbody></table>
+</div>
+
+<div class="f-card">
+  <h2>Methodology</h2>
+  <p class="muted">Manual testing through FORGE's Manual Lab. Every request went through the single interception proxy, scope-checked in code before leaving. Tools that recorded traffic in this engagement:</p>
+  <p>{% for t in tools_used %}<span class="badge-f b-info"><i class="bi bi-tools" aria-hidden="true"></i>{{ t.tool }}</span> {% else %}<span class="muted">no recorded traffic</span>{% endfor %}</p>
+  <p class="muted small">Validated: {{ counts.validated|default(0) }} · open: {{ counts.open|default(0) }} · validated critical: {{ counts.critical|default(0) }} · validated high: {{ counts.high|default(0) }}</p>
+</div>
+
+<div class="f-card">
+  <h2>Findings</h2>
+  <p class="muted small">Source is kept explicit; only findings a human moved to <b>validated</b> are confirmed. AI hypotheses and tool observations are shown as such.</p>
+  {% for f in findings %}
+  <div class="f-card" style="margin:.8rem 0">
+    <div class="row-f f-toolbar"><h3>{{ f.title }}</h3><div class="f-actions">{{ m.sev(f.severity) }} {{ m.state(f.status) }} {{ m.src(f.source) }}</div></div>
+    {% if f.category %}<p class="small"><b>Category:</b> {{ f.category }}</p>{% endif %}
+    {% if f.description %}<p>{{ f.description }}</p>{% endif %}
+    {% if f.impact %}<p><b>Impact:</b> {{ f.impact }}</p>{% endif %}
+    {% if f.recommendation %}<p><b>Recommendation:</b> {{ f.recommendation }}</p>{% endif %}
+    {% if f.evidence %}<p class="small"><b>Evidence:</b> {% for ev in f.evidence %}<a href="/manual/evidence/{{ ev.id }}">{{ ev.label or ev.kind }}</a> (<span class="mono">{{ ev.sha256|short }}</span>){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  </div>
+  {% else %}<div class="f-empty">No findings recorded for this engagement.</div>{% endfor %}
+</div>
+{% endblock %}

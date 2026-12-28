@@ -1,0 +1,74 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "engagements" %}
+{% block title %}{{ e.name }}{% endblock %}
+{% block content %}
+<p class="muted small"><a href="/engagements">← Engagements</a></p>
+<div class="row-f f-toolbar">
+  <h1>{{ e.name }} {{ m.state(e.status) }}</h1>
+  <div class="f-actions"><a class="btn-f" href="/manual/findings?e={{ e.id }}"><i class="bi bi-flag" aria-hidden="true"></i>Findings</a><a class="btn-f" href="/engagements/{{ e.id }}/report"><i class="bi bi-file-earmark-text" aria-hidden="true"></i>Report</a></div>
+</div>
+<p class="muted">{{ e.client or "no client set" }} · owner {{ e.owner or "—" }}
+  · {% if e.authorised %}authorised by {{ e.authorised_by_name }} {{ e.authorised_at|ts }}{% else %}<b>not authorised — testing is blocked until an engagement is authorised</b>{% endif %}</p>
+
+<div class="f-grid two">
+  <div class="f-card f-col">
+    <h2>Details</h2>
+    {% if 'engagements.edit' in me.perms %}
+    <form method="post" action="/engagements/{{ e.id }}" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="f" for="n">Name</label><input class="form-f" id="n" name="name" value="{{ e.name }}" required minlength="3">
+      <label class="f" for="c">Client</label><input class="form-f" id="c" name="client" value="{{ e.client }}">
+      <label class="f" for="st">Status</label><select class="form-f" id="st" name="status">{% for s in ["active","paused","closed"] %}<option value="{{ s }}" {% if e.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+      <label class="f" for="su">Summary</label><textarea class="form-f" id="su" name="summary" rows="3">{{ e.summary }}</textarea>
+      <div class="f-actions"><button class="btn-f primary">Save</button></div>
+    </form>{% else %}<p>{{ e.summary or "—" }}</p>{% endif %}
+  </div>
+
+  <div class="f-card f-col">
+    <h2>Authorisation</h2>
+    <p class="muted small">Written authorisation from the system owner is required before any testing. Recording it here gates the lab.</p>
+    {% if 'engagements.authorise' in me.perms %}
+    <form method="post" action="/engagements/{{ e.id }}/authorise" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="f-check"><input type="checkbox" name="authorised" {% if e.authorised %}checked{% endif %}> Authorisation exists for this engagement</label>
+      <div class="f-actions"><button class="btn-f primary">Record</button></div>
+    </form>{% else %}<p>{{ m.bool(e.authorised, "authorised", "not authorised") }} <span class="muted small">(needs the engagements.authorise permission to change)</span></p>{% endif %}
+  </div>
+</div>
+
+<div class="f-card">
+  <h2>Scope <span class="muted small">— include first, then carve out exclusions; excludes always win, default is deny</span></h2>
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>Type</th><th>Host pattern</th><th>Ports</th><th>Note</th>{% if 'engagements.edit' in me.perms %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for r in rules %}<tr>
+    <td>{% if r.kind == "include" %}<span class="badge-f b-ok"><i class="bi bi-check2" aria-hidden="true"></i>include</span>{% else %}<span class="badge-f b-bad"><i class="bi bi-slash-circle" aria-hidden="true"></i>exclude</span>{% endif %}</td>
+    <td class="mono">{{ r.host }}</td><td class="mono">{{ r.ports }}</td><td class="small">{{ r.note or "—" }}</td>
+    {% if 'engagements.edit' in me.perms %}<td class="f-td-actions"><form method="post" action="/engagements/{{ e.id }}/scope/{{ r.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f danger small" title="Remove"><i class="bi bi-trash" aria-hidden="true"></i></button></form></td>{% endif %}
+  </tr>{% else %}<tr><td colspan="5"><div class="f-empty">No scope yet — nothing is in scope, so no test can run.</div></td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if 'engagements.edit' in me.perms %}
+  <form method="post" action="/engagements/{{ e.id }}/scope" class="row-f" style="margin-top:.6rem"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div><label class="f" for="k">Type</label><select class="form-f" id="k" name="kind"><option value="include">include</option><option value="exclude">exclude</option></select></div>
+    <div style="flex:2 1 220px"><label class="f" for="h">Host (exact, <span class="mono">.domain.com</span>, <span class="mono">10.20.30.0/24</span> or <span class="mono">*</span>)</label><input class="form-f mono" id="h" name="host" required placeholder="10.20.30.0/24"></div>
+    <div><label class="f" for="p">Ports (<span class="mono">*</span> or <span class="mono">80,443,8000-8100</span>)</label><input class="form-f mono" id="p" name="ports" placeholder="*"></div>
+    <div style="flex:2 1 160px"><label class="f" for="nt">Note</label><input class="form-f" id="nt" name="note"></div>
+    <div style="flex:0 0 auto"><button class="btn-f primary"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add rule</button></div>
+    <label class="f-check" style="flex:1 0 100%"><input type="checkbox" name="wide"><span>I mean it: include <span class="mono">*</span> or a network larger than a /8 <span class="muted">(only needed for those)</span></span></label>
+  </form>
+  <form method="post" action="/engagements/{{ e.id }}/scope-match" class="f-col" style="margin-top:1rem"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="f" for="sm">When a rule names a host</label>
+    <select class="form-f" id="sm" name="match">
+      <option value="both" {% if not e.scope_by_name %}selected{% endif %}>Its IP address must be in scope too (strict, default)</option>
+      <option value="name" {% if e.scope_by_name %}selected{% endif %}>The name is enough (for targets behind a CDN)</option>
+    </select>
+    <p class="muted small">With the name alone, an excluded address is still refused, and a name that resolves to a private address needs that address in scope.</p>
+    <div class="f-actions"><button class="btn-f primary">Save</button></div>
+  </form>{% endif %}
+</div>
+
+<div class="f-card">
+  <h2>Research cases</h2>
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>Title</th><th>Status</th></tr></thead><tbody>
+  {% for c in cases %}<tr><td><a href="/research/{{ c.id }}">{{ c.title }}</a></td><td>{{ m.state(c.status) }}</td></tr>
+  {% else %}<tr><td colspan="2"><div class="f-empty">No cases linked to this engagement.</div></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+
+<p><a class="btn-f" href="/manual?e={{ e.id }}"><i class="bi bi-terminal" aria-hidden="true"></i>Open in Manual Lab</a></p>
+{% endblock %}

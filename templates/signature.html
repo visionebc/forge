@@ -1,0 +1,92 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "sigs" %}
+{% block title %}{{ s.slug }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/signatures">← Signatures</a></p>
+<div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:start">
+  <div><h1 class="mono">{{ s.slug }} <span class="muted">v{{ s.current_version }}</span></h1>
+    <p style="margin:.2rem 0">{{ m.state(s.state) }} <span class="muted small">rule id {{ s.rule_id }} · version author {{ cur.author }} ({{ cur.author_kind }}){% if s.case_title %} · case <a href="/research/{{ s.research_case_id }}">{{ s.case_title }}</a>{% endif %}</span></p>
+    {% if is_author and s.state == "pending_approval" %}<div class="warnbox small">You authored this version: separation of duties prevents you from approving it.</div>{% endif %}
+  </div>
+  <div class="row-f" style="flex:0 1 auto">
+    {% for t in allowed %}{% if t != "approved" %}<form method="post" action="/signatures/{{ s.id }}/transition" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="to" value="{{ t }}"><button class="btn-f">→ {{ t|replace("_"," ") }}</button></form>{% endif %}{% endfor %}
+  </div>
+</div>
+{% if control %}<div class="f-card"><b>{{ control.title }}</b> <span class="muted">for {{ control.product }} · <span class="mono">{{ control.kind }}</span></span><p class="small" style="margin:.3rem 0">{{ control.use }}</p>
+{% for w in control.warnings %}<div class="warnbox small">{{ w }}</div>{% endfor %}{% if control.needs %}<div class="warnbox small">Whoever installs it in SATOM must provide: {{ control.needs|join(", ") }}.</div>{% endif %}</div>{% endif %}
+{% if issues %}<div class="badbox">Stored document has issues: {{ issues|join("; ") }}</div>{% endif %}
+
+<div class="tabs-f" role="tablist"><a href="#doc" class="active">Document</a><a href="#render">Renderings</a><a href="#validation">Validation</a><a href="#cases">Test corpus</a><a href="#review">Review</a><a href="#history">History</a><a href="#ai">AI</a></div>
+
+<div class="f-grid two">
+  <section class="f-card" id="doc"><h2>{{ "Control document" if control else "Canonical document" }}</h2>
+    <pre id="docpre">{{ doc_pretty }}</pre>
+    {% if 'signatures.edit' in me.perms and s.state != "revoked" %}<details><summary>Edit → new version (resets to draft)</summary>
+      <form method="post" action="/signatures/{{ s.id }}/edit"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <textarea class="form-f" name="doc" rows="18" spellcheck="false" aria-label="Signature JSON">{{ doc_pretty }}</textarea>
+        <label class="f" for="cn">Change note</label><input class="form-f" id="cn" name="note" required>
+        <button class="btn-f primary" style="margin-top:.5rem">Save as v{{ s.current_version + 1 }}</button></form></details>{% endif %}
+  </section>
+  <section class="f-card" id="validation"><h2>Validation lab</h2>
+    {% if control %}<p class="small muted">Checks every field against the captured {{ control.product }} schemas{% if control.product == "fortigate" %} and simulates its F-SBID signatures on the test cases. No FortiGate runs it{% elif control.product == "fortiweb" %}, writes it to each lab FortiWeb, re-reads it, sends {{ cases|length }} case(s) + {{ baseline_n }} benign ones through it and removes it{% else %}. No FortiADC runs it{% endif %}. The run states what was really checked.</p>
+    {% else %}<p class="small muted">Runs in a network-less container against {{ cases|length }} signature case(s) + {{ baseline_n }} benign-baseline cases. Pass = every positive blocked, no negative blocked.</p>{% endif %}
+    {% if 'signatures.validate' in me.perms %}<div class="row-f">
+      {% if control %}<form method="post" action="/signatures/{{ s.id }}/validate" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f primary"><i class="bi bi-play-fill" aria-hidden="true"></i>Validate for {{ control.product }}</button></form>{% else %}{% for e in ["modsecurity","coraza"] %}<form method="post" action="/signatures/{{ s.id }}/validate" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="engine" value="{{ e }}"><button class="btn-f primary"><i class="bi bi-play-fill" aria-hidden="true"></i>Validate on {{ e }}</button></form>{% endfor %}
+      <form method="post" action="/signatures/{{ s.id }}/push-test" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f"><i class="bi bi-hdd-network" aria-hidden="true"></i>Test on the lab FortiWebs</button></form>{% endif %}
+    </div>{% endif %}
+    <div class="f-scroll"><table class="f-table" style="margin-top:.6rem"><thead><tr><th>Run</th><th>Ver.</th><th>Engine</th><th>Status</th><th>TP/TN/FP/FN</th><th>Precision / recall</th><th>When</th></tr></thead><tbody>
+    {% for r in runs %}<tr><td><a class="mono" href="/runs/{{ r.id }}">{{ r.id|short }}</a></td><td>v{{ r.version }}</td><td>{{ r.engine }}</td><td>{{ m.state(r.status) }}</td>
+      <td class="mono">{% if r.summary.n %}{{ r.summary.tp }}/{{ r.summary.tn }}/{{ r.summary.fp }}/{{ r.summary.fn_ }}{% else %}—{% endif %}</td>
+      <td class="small">{% if r.summary.precision is not none and r.summary.n %}{{ r.summary.precision|pct }} / {{ r.summary.recall|pct }}{% else %}—{% endif %}</td><td class="small">{{ r.created_at|ts }}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">No runs yet.</td></tr>{% endfor %}</tbody></table></div>
+    <h3 style="margin-top:1rem">Compatibility checks</h3>
+    {% for c in compat %}<details><summary>{{ m.bool(c.ok, "blocked as expected" if c.check_kind == "device_traffic" else "stored as sent", "wrong answers" if c.check_kind == "device_traffic" else "refused") }} {{ c.engine }} · <span class="mono small">{{ c.firmware }}</span> · {{ "traffic" if c.check_kind == "device_traffic" else "configuration" }} · v{{ c.version }} · {{ c.at|ts }}</summary><pre>{{ c.detail|tojson_pretty }}</pre></details>{% else %}<p class="muted small">No lab device tests yet.</p>{% endfor %}
+  </section>
+</div>
+
+<section class="f-card" id="render"><h2>Renderings per device</h2>
+  <p class="muted small">Unsupported semantics block export; warnings explain translations. {% if not control %}FortiWeb output exists only for builds with a MEASURED profile (lab probe). {% endif %}FortiGate and FortiADC output is checked against the captured configuration schema of each version; no device of those products has run it.</p>
+  {% for r in renderings %}
+  <details {% if loop.first %}open{% endif %}><summary>{{ r.engine }}{% if r.firmware %} · <span class="mono small">{{ r.firmware }}</span>{% endif %}{% if r.basis %} <span class="badge-f {{ "b-ok" if r.basis == "measured" else "b-neutral" }}">{{ r.basis }}</span>{% endif %} — {% if r.unsupported %}<span class="badge-f b-bad"><i class="bi bi-x-octagon" aria-hidden="true"></i>not exportable</span>{% else %}<span class="badge-f b-ok"><i class="bi bi-check2" aria-hidden="true"></i>exportable</span>{% endif %}</summary>
+    {% for u in r.unsupported %}<div class="badbox small">{{ u }}</div>{% endfor %}
+    {% for w in r.warnings %}<div class="warnbox small">{{ w }}</div>{% endfor %}
+    {% if r.text %}<pre>{{ r.text }}</pre>{% endif %}
+    {% if r.payload and not r.unsupported %}<pre>{{ r.payload|tojson_pretty }}</pre>{% endif %}
+    {% if r.engine in ["modsecurity","coraza"] and not r.unsupported %}<a class="btn-f" href="/signatures/{{ s.id }}/render/{{ r.engine }}"><i class="bi bi-download" aria-hidden="true"></i>Download .conf</a>{% elif control and not r.unsupported %}<a class="btn-f" href="/signatures/{{ s.id }}/render/{{ r.firmware|urlencode }}"><i class="bi bi-download" aria-hidden="true"></i>Download CLI</a>{% endif %}
+  </details>{% endfor %}
+</section>
+
+<section class="f-card" id="cases"><h2>Signature test corpus</h2>
+  <div class="f-scroll"><table class="f-table"><thead><tr><th>Name</th><th>Kind</th><th>Request</th><th>Expect</th><th>Author</th><th></th></tr></thead><tbody>
+  {% for c in cases %}<tr><td>{{ c.name }}</td><td>{{ c.kind }}</td><td class="mono small">{% if c.repeat > 1 %}{{ c.repeat }}× {% endif %}{{ c.method }} {{ c.path }}{% if c.query %}?{{ c.query }}{% endif %}{% if c.body %}<br>body: {{ c.body[:120] }}{% endif %}</td>
+    <td>{% if c.expect_block %}<span class="badge-f b-bad">block</span>{% else %}<span class="badge-f b-ok">allow</span>{% endif %}</td><td class="small">{{ c.author_kind }}</td>
+    <td>{% if 'signatures.edit' in me.perms %}<form method="post" action="/cases/{{ c.id }}/delete" class="inline" data-confirm="Delete this test case?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f danger" aria-label="Delete test case {{ c.name }}"><i class="bi bi-trash" aria-hidden="true"></i></button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No signature-specific cases. Add positives (attacks) and evasions; negatives come from the benign baseline plus your own.</td></tr>{% endfor %}</tbody></table></div>
+  {% if 'signatures.edit' in me.perms %}<details style="margin-top:.6rem"><summary>Add test case</summary>
+  <form method="post" action="/signatures/{{ s.id }}/cases"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row-f"><div><label class="f" for="tn">Name</label><input class="form-f" id="tn" name="name" required></div>
+      <div><label class="f" for="tk">Kind</label><select class="form-f" id="tk" name="kind"><option>positive</option><option>evasion</option><option>negative</option><option>regression</option></select></div>
+      <div><label class="f" for="te">Expected</label><select class="form-f" id="te" name="expect_block"><option value="">from kind</option><option value="1">block</option><option value="0">allow</option></select></div>
+      <div><label class="f" for="tm">Method</label><input class="form-f mono" id="tm" name="method" value="GET"></div>
+      <div><label class="f" for="tr">Times ({n} in the path, query or body is the number of the request)</label><input class="form-f mono" id="tr" name="repeat" type="number" min="1" max="100" value="1"></div></div>
+    <div class="row-f"><div style="flex:2 1 240px"><label class="f" for="tp">Path</label><input class="form-f mono" id="tp" name="path" value="/" required></div>
+      <div style="flex:3 1 300px"><label class="f" for="tq">Query (URL-encoded, without ?)</label><input class="form-f mono" id="tq" name="query"></div></div>
+    <label class="f" for="th">Headers (JSON object)</label><input class="form-f mono" id="th" name="headers" placeholder='{"Content-Type":"application/x-www-form-urlencoded"}'>
+    <label class="f" for="tb">Body (method RAW: the bytes of one packet in hexadecimal, for FortiGate signatures of other protocols)</label><textarea class="form-f" id="tb" name="body" rows="2"></textarea>
+    <button class="btn-f primary" style="margin-top:.5rem">Add</button></form></details>{% endif %}
+</section>
+
+<div class="f-grid two">
+  <section class="f-card" id="review"><h2>Human review</h2>
+    {% for r in reviews %}<div>{{ m.state("accepted" if r.decision == "approve" else "rejected") }} v{{ r.version }} by {{ r.username }} <span class="muted small">{{ r.at|ts }}</span><div class="small">{{ r.comment }}</div></div>{% else %}<p class="muted small">No reviews yet.</p>{% endfor %}
+    {% if s.state == "pending_approval" and 'signatures.review' in me.perms and not is_author %}
+    <form method="post" action="/signatures/{{ s.id }}/review" style="margin-top:.6rem"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="f" for="rc">Comment (required to reject)</label><textarea class="form-f" id="rc" name="comment" rows="2"></textarea>
+      <div class="row-f" style="margin-top:.4rem"><button class="btn-f primary" name="decision" value="approve"><i class="bi bi-patch-check" aria-hidden="true"></i>Approve v{{ s.current_version }}</button><button class="btn-f danger" name="decision" value="reject">Reject</button></div></form>{% endif %}
+  </section>
+  <section class="f-card" id="history"><h2>History</h2>
+    <h3>Versions</h3>{% for v in versions %}<div class="small">v{{ v.version }} · {{ v.author_kind }} · {{ v.username }} · {{ v.created_at|ts }} — {{ v.change_note }}</div>{% endfor %}
+    <h3 style="margin-top:.6rem">Transitions</h3>{% for t in transitions %}<div class="small">{{ t.at|ts }} · v{{ t.version }} · {{ t.from_state }} → <b>{{ t.to_state }}</b> · {{ t.username or t.actor_kind }} — {{ t.reason }}</div>{% endfor %}
+  </section>
+</div>
+<div id="ai">{{ m.ai_panel("signature", s.id, agents, tasks, csrf, me, "qa-engineer") }}</div>
+{% endblock %}

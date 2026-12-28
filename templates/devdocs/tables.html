@@ -1,0 +1,15 @@
+{% extends "devdocs/_base.html" %}{% import "devdocs/_m.html" as d %}
+{% block title %}Tables{% endblock %}
+{% block crumbs %} › Tables{% endblock %}
+{% block doc %}
+<h1>Database: tables, ER diagram &amp; usage</h1>
+<p class="muted">Live from PostgreSQL (<code>information_schema</code>, <code>pg_constraint</code>, <code>pg_indexes</code>) joined with the SQL found in each function. Design notes: <a href="/docs/FORGE_DATABASE_DESIGN">Database design</a>.</p>
+<section class="f-card" id="er"><h2>Entity-relationship diagram</h2><pre class="mermaid">{{ er }}</pre></section>
+<section class="f-card f-scroll" id="usage"><h2>Database usage matrix (table → module → function → operation)</h2>
+<table class="f-table"><thead><tr><th>Table</th><th>Cols</th><th>Written by (operation)</th><th>Read by</th><th>Tests reaching it</th><th>Migrations</th></tr></thead><tbody>
+{% for t in usage %}<tr><td><a class="mono" href="/docs/dev/table?name={{ t.table }}">{{ t.table }}</a></td><td>{{ t.cols }}</td>
+<td class="small">{% for w in t.writers %}<div>{{ d.fnlink(w.id, w.name) }} <span class="muted">{{ w.module }}</span> {% for o in w.ops %}<span class="badge-f b-warn">{{ o }}</span>{% endfor %}</div>{% else %}—{% endfor %}</td>
+<td class="small">{% for r in t.readers %}{{ d.fnlink(r.id, r.name) }}{{ ", " if not loop.last }}{% else %}—{% endfor %}</td><td>{{ t.tests }}</td><td class="small mono">{{ t.migrations|join(", ") }}</td></tr>{% endfor %}</tbody></table></section>
+<section class="f-card f-scroll"><h2>Foreign keys</h2><table class="f-table small"><thead><tr><th>Table.column</th><th>References</th><th>On delete</th></tr></thead><tbody>
+{% for f in fks %}<tr><td class="mono">{{ f.table }}.{{ f.column }}</td><td class="mono">{{ f.ref_table }}.{{ f.ref_column }}</td><td>{{ {"a": "no action", "r": "restrict", "c": "cascade", "n": "set null", "d": "set default"}[f.on_delete] }}</td></tr>{% endfor %}</tbody></table></section>
+{% endblock %}

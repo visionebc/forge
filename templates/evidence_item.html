@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "evidence" %}
+{% block title %}{{ ev.label or "Evidence" }}{% endblock %}
+{% block content %}
+<p class="muted small"><a href="/manual/evidence">← Evidence</a></p>
+<h1>{{ ev.label or "(untitled)" }}</h1>
+
+<div class="f-card">
+  <dl class="f-grid two">
+    <div><dt class="f">Kind</dt><dd>{% if ev.sanitized_of %}<span class="badge-f b-ok"><i class="bi bi-eraser" aria-hidden="true"></i>sanitized copy</span>{% else %}<span class="badge-f b-neutral">{{ ev.kind|replace("_"," ") }}</span>{% endif %}</dd></div>
+    <div><dt class="f">Captured</dt><dd class="small">{{ ev.created_at|ts }}{% if ev.author %} · {{ ev.author }}{% endif %}</dd></div>
+    <div><dt class="f">Engagement</dt><dd>{% if ev.engagement %}<a href="/engagements/{{ ev.engagement_id }}">{{ ev.engagement }}</a>{% else %}—{% endif %}</dd></div>
+    <div><dt class="f">Case</dt><dd class="small">{{ ev.case_title or "—" }}</dd></div>
+    <div><dt class="f">Content type</dt><dd class="mono small">{{ ev.content_type }} · {{ ev.bytes }} bytes</dd></div>
+    <div><dt class="f">sha256</dt><dd class="mono small" style="word-break:break-all">{{ ev.sha256 }}</dd></div>
+    {% if ev.flow_id %}<div><dt class="f">From flow</dt><dd><a href="/manual/flow/{{ ev.flow_id }}" class="mono small">{{ ev.flow_id|short }}</a></dd></div>{% endif %}
+  </dl>
+  <div class="f-actions">
+    <a class="btn-f" href="/manual/evidence/{{ ev.id }}/download"><i class="bi bi-download" aria-hidden="true"></i> Download original</a>
+    {% if is_text and not ev.sanitized_of and 'engagements.edit' in me.perms %}
+    <form method="post" action="/manual/evidence/{{ ev.id }}/sanitize" data-confirm="Create a redacted copy? The original is kept unchanged."><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f"><i class="bi bi-eraser" aria-hidden="true"></i> Sanitize (redacted copy)</button></form>
+    {% endif %}
+  </div>
+</div>
+
+{% if is_text %}
+<div class="f-card">
+  <h2>Preview</h2>
+  <pre class="mono f-scroll" style="max-height:60vh">{{ preview }}</pre>
+</div>
+{% else %}
+<div class="f-card"><p class="muted">Binary evidence — download to inspect.</p></div>
+{% endif %}
+
+{% if copies %}
+<div class="f-card">
+  <h2>Sanitized copies</h2>
+  <table class="f-table"><thead><tr><th>When</th><th>Label</th><th>Size</th><th>sha256</th></tr></thead><tbody>
+  {% for c in copies %}<tr><td class="small">{{ c.created_at|ts }}</td><td><a href="/manual/evidence/{{ c.id }}">{{ c.label }}</a></td><td class="small">{{ c.bytes }}</td><td class="mono small">{{ c.sha256[:12] }}</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endif %}
+
+{% if is_text %}{{ m.ask_atlas("about this evidence", "Review this captured evidence and tell me what it shows and whether it supports a finding:\n\n" ~ preview[:4000], csrf, me) }}{% endif %}
+{% endblock %}
