@@ -52,7 +52,7 @@ write_cfg "$ETC/forge.toml" forge true true
 write_cfg "$ETC/forge-test.toml" forge_test false false
 
 cd "$REPO"
-$CARGO build --release --locked 2>/dev/null || $CARGO build --release
+$CARGO build --release --locked
 install -m 0755 target/release/forge /usr/local/bin/forge
 install -m 0644 deployment/forge.service /etc/systemd/system/forge.service
 install -m 0644 deployment/forge-updater.service /etc/systemd/system/forge-updater.service

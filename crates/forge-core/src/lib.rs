@@ -3,6 +3,7 @@
 
 pub mod access;
 pub mod adapters;
+pub mod ares;
 pub mod capability;
 pub mod controls;
 pub mod diff;
@@ -10,6 +11,8 @@ pub mod lifecycle;
 pub mod metrics;
 pub mod mitigation;
 pub mod package;
+pub mod pcap;
+pub mod pdf;
 pub mod redact;
 pub mod scope;
 pub mod secretbox;

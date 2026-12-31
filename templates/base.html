@@ -5,8 +5,8 @@
 <title>{% block title %}FORGE{% endblock %} · FORGE</title>
 <link rel="icon" href="/static/forge-logo.png">
 <link rel="stylesheet" href="/static/vendor/bootstrap-icons/bootstrap-icons.min.css">
-<link rel="stylesheet" href="/static/forge.css?v={{ version }}-20">
-<script src="/static/forge.js?v={{ version }}-17"></script>
+<link rel="stylesheet" href="/static/forge.css?v={{ version }}-23">
+<script src="/static/forge.js?v={{ version }}-20"></script>
 {% block head %}{% endblock %}
 </head>
 <body>
@@ -58,6 +58,10 @@
       <h4>Release</h4>
       <a href="/packages" class="{{ 'active' if nav_active == 'pkgs' }}"><i class="bi bi-box-seam" aria-hidden="true"></i>Packages</a>
       <a href="/coverage" class="{{ 'active' if nav_active == 'cov' }}"><i class="bi bi-shield-check" aria-hidden="true"></i>Coverage</a>
+      <a href="/ips" class="{{ 'active' if nav_active == 'ips' }}"><i class="bi bi-shield-exclamation" aria-hidden="true"></i>FortiGate IPS</a>
+      <a href="/vendor-signatures" class="{{ 'active' if nav_active == 'vsigs' }}"><i class="bi bi-collection" aria-hidden="true"></i>Fortinet signatures</a>
+      <h4>Validation</h4>
+      <a href="/ares" class="{{ 'active' if nav_active == 'ares' }}"><i class="bi bi-bullseye" aria-hidden="true"></i>ARES</a>
       <h4>Pentest</h4>
       <a href="/engagements" class="{{ 'active' if nav_active == 'engagements' }}"><i class="bi bi-folder" aria-hidden="true"></i>Engagements</a>
       <a href="/manual" class="{{ 'active' if nav_active == 'manual' }}"><i class="bi bi-terminal" aria-hidden="true"></i>Manual Lab</a>
@@ -80,6 +84,8 @@
     <main class="f-content" id="main">
       {% if msg %}<div class="flash" role="status">{{ msg }}</div>{% endif %}
       {% block content %}{% endblock %}
+      {# What the "i" beside the title opens (state::render adds the button). The words come from the user manual. #}
+      {% if help %}<div class="f-help" id="help" popover><b>{{ help.title }}</b><p>{{ help.text }}</p><a href="/docs/{{ help.slug }}" target="_blank" rel="noopener"><i class="bi bi-book" aria-hidden="true"></i>How to use it, step by step</a></div>{% endif %}
     </main>
     <footer class="f-footer">FORGE v{{ version }} — © {{ year }} <span class="muted">Firewall Optimization, Research &amp; Generation Engine</span>{% if me %} · <a href="/docs" target="_blank" rel="noopener"><i class="bi bi-book" aria-hidden="true"></i> Documentation <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>{% endif %}</footer>
   </div>

@@ -7,7 +7,7 @@
   <div class="f-actions"><a class="btn-f" href="/manual/findings?e={{ e.id }}"><i class="bi bi-flag" aria-hidden="true"></i>Findings</a><a class="btn-f" href="/engagements/{{ e.id }}/report"><i class="bi bi-file-earmark-text" aria-hidden="true"></i>Report</a></div>
 </div>
 <p class="muted">{{ e.client or "no client set" }} · owner {{ e.owner or "—" }}
-  · {% if e.authorised %}authorised by {{ e.authorised_by_name }} {{ e.authorised_at|ts }}{% else %}<b>not authorised — testing is blocked until an engagement is authorised</b>{% endif %}</p>
+  · {% if e.live %}authorised by {{ e.authorised_by_name }} {{ e.authorised_at|ts }}, until {{ e.authorised_until|ts }}{% elif e.authorised %}<b>authorisation expired {{ e.authorised_until|ts }} — testing is blocked until it is renewed</b>{% else %}<b>not authorised — testing is blocked until an engagement is authorised</b>{% endif %}</p>
 
 <div class="f-grid two">
   <div class="f-card f-col">
@@ -24,12 +24,15 @@
 
   <div class="f-card f-col">
     <h2>Authorisation</h2>
-    <p class="muted small">Written authorisation from the system owner is required before any testing. Recording it here gates the lab.</p>
+    <p class="muted small">Written authorisation from the system owner is required before any testing. Recording it here gates the lab. It ends on the day you choose, and widening the scope withdraws it.</p>
     {% if 'engagements.authorise' in me.perms %}
     <form method="post" action="/engagements/{{ e.id }}/authorise" class="f-col f-grow"><input type="hidden" name="csrf" value="{{ csrf }}">
-      <label class="f-check"><input type="checkbox" name="authorised" {% if e.authorised %}checked{% endif %}> Authorisation exists for this engagement</label>
-      <div class="f-actions"><button class="btn-f primary">Record</button></div>
-    </form>{% else %}<p>{{ m.bool(e.authorised, "authorised", "not authorised") }} <span class="muted small">(needs the engagements.authorise permission to change)</span></p>{% endif %}
+      {% if e.mine %}<p>Another person has to authorise it: you created this engagement or wrote part of its scope.</p>
+      {% else %}<input type="hidden" name="authorised" value="on"><input type="hidden" name="scope_seen" value="{{ e.scope_seen }}">
+      <label class="f" for="un">Last day (UTC)</label><input class="form-f" type="date" id="un" name="until" min="{{ until.min }}" max="{{ until.max }}" value="{{ until.value }}" required>
+      <div class="f-actions"><button class="btn-f primary">{% if e.live %}Renew{% else %}Written authorisation exists: authorise{% endif %}</button></div>{% endif %}
+    </form>
+    {% if e.authorised %}<form method="post" action="/engagements/{{ e.id }}/authorise"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="f-actions"><button class="btn-f danger">Withdraw authorisation</button></div></form>{% endif %}{% else %}<p>{{ m.bool(e.live, "authorised", "not authorised") }} <span class="muted small">(needs the engagements.authorise permission to change)</span></p>{% endif %}
   </div>
 </div>
 

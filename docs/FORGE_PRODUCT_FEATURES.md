@@ -266,6 +266,10 @@ Buttons and forms for actions you are not allowed to perform are hidden, and the
   - Revoked packages are not offered.
 - **Related**: CVE pages (Research & coverage), Packages, Dashboard, REST API `GET /api/v1/coverage`.
 
+## ARES
+
+Tests that prove the protection: web attacks and false positives, bots, API contract, rate limit, TLS, load, capacity, TCP, UDP, DNS and the failure of a server. With a dashboard, comparison before and after, campaigns, signed reports and an API. See [ARES](FORGE_ARES.md).
+
 ## AI and agents
 
 - **Where**: `/ai` · sidebar **Platform › AI & agents** · page title "AI providers & agents". Task page: `/ai/tasks/{id}`. The "AI assistance" panel appears on CVE, research case and signature pages.
@@ -329,7 +333,7 @@ Settings › AI › **Agents & skills** (admin) documents each agent: role, skil
 ## Jobs
 
 - **Where**: `/jobs` · sidebar **Platform › Jobs** · page title "Background jobs".
-- **Purpose**: visibility into the persisted job queue (PostgreSQL, 3 workers, exponential back-off, maximum attempts). Jobs left running by a restart are re-queued.
+- **Purpose**: visibility into the persisted job queue (PostgreSQL, 3 workers, exponential back-off, maximum attempts). Jobs left running by a restart are re-queued, except the ones that send test traffic (`fuzz_run`, `poc_send`): those end as `cancelled`.
 - **Shows**: the latest 200 jobs. Columns: id, kind, status badge, attempts/max, payload, next run, last error, updated. The page refreshes every 10 s.
 - **Job kinds**: `kev_sync`, `epss_sync`, `nvd_fetch`, `nvd_enrich`, `validate`, `ai_task`, `fortiweb_probe`, `fortiweb_push_test`, `satom_sync`.
 - **Actions**: none.
@@ -341,6 +345,7 @@ Settings › AI › **Agents & skills** (admin) documents each agent: role, skil
 - **Where**: `/audit` · sidebar **Platform › Audit trail**.
 - **Purpose**: an append-only record of every state-changing action by users, AI agents, the system and integrations.
 - **Actions**: "Filter (action, target, user)" → **Filter**. Shows the latest 300 matching events.
+- **Integrity**: the database refuses to change or delete rows, and each row carries the hash of the one before. The page says whether the chain is intact, or the first row where it breaks.
 - **Shows**: id, time, actor (username and an actor-kind badge: `user`, `system`, `api`, …), action (for example `signature.review`, `package.build`, `auth.login_failed`), target, and detail JSON.
 - **Permission**: any user.
 - **Related**: Dashboard "Recent audit events".

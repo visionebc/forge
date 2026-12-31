@@ -38,7 +38,7 @@ stack. At the end it prints the address and the file with the administrator's pa
 ### Server without Internet
 On a computer with Internet and Docker:
 ```bash
-V=0.28.3
+V=0.28.4
 B=https://github.com/visionebc/forge/releases/download/v$V
 curl -fLO $B/install.sh -fLO $B/forge-docker-$V.tar -fLO $B/forge-docker-$V.tar.sha256
 I="postgres:15-bookworm nginx:alpine docker:29-dind mitmproxy/mitmproxy:11.1.3"
@@ -48,14 +48,14 @@ docker save $I | gzip > base-images.tar.gz
 Copy the four files to the server and run there:
 ```bash
 sudo docker load < base-images.tar.gz
-sudo bash install.sh --file forge-docker-0.28.3.tar
+sudo bash install.sh --file forge-docker-0.28.4.tar
 ```
 
 ### Install from the source code
 The Compose stack is in `deployment/docker`. The first build compiles everything and takes several minutes.
 ```bash
 git clone https://github.com/visionebc/forge && cd forge
-docker build -t forge:0.28.3 -f deployment/docker/Dockerfile .
+docker build -t forge:0.28.4 -f deployment/docker/Dockerfile .
 cd deployment/docker && sudo ./setup.sh
 ```
 Run `setup.sh` instead of `docker compose up` the first time: it creates the secrets and the certificate that
@@ -69,6 +69,10 @@ Run `setup.sh` instead of `docker compose up` the first time: it creates the sec
 ├── .env                    version, addresses and ports
 ├── nginx.conf              TLS and proxy to the server
 ├── setup.sh                first run, update and change of settings
+├── updater.sh              the host's half of Settings › Software update
+├── update-keys             public keys that may sign an update
+├── updates/                uploaded packages, requests and results
+├── backups/                database before each update from the web
 ├── initdb.d/               creates the database role, first run only
 ├── proxy/                  scope check of the Manual Lab proxy
 ├── coraza/                 how the Coraza engine image is built
@@ -102,14 +106,28 @@ through a socket in a shared volume. On a shared production host, run the stack 
 
 FORGE is HTTPS only (session cookies are `Secure`). nginx reloads every 6 hours, so a renewed certificate needs no action.
 
+## The ARES runner
+
+The runner is a package of its own, `forge-runner-<version>.tar`. It sends the traffic of the ARES tests, so it goes on another machine, on the network of the tests, never on the FORGE server. `demo.yaml` inside it is a complete bench on one machine, without any device. Both are explained in [ARES](FORGE_ARES.md).
+
 ## Update
-Run the install command again. `.env`, `secrets/`, the certificate and the volumes are kept. By hand, with a package you built:
+**From the web** (since 0.37.0): **Settings › Software update**, upload `forge-docker-<version>.tar`, click **Apply**. The host then:
+1. copies the package to a directory only root can read, and checks its signature, its files and its version with the image that is installed;
+2. saves the database and `.env` in `backups/` (the last five are kept);
+3. replaces the files, runs `setup.sh` and waits for the new version to answer;
+4. if that fails, puts the previous files and image back. The database is not restored: migrations are additive.
+
+`setup.sh` installs the service that does this, `forge-docker-updater.path`. It needs systemd and root. FORGE itself has no
+access to Docker: it can only leave the package and a request in `updates/`. To see the whole output: `journalctl -u forge-docker-updater`.
+If FORGE is behind your own proxy, let it accept 512 MB on `/settings/update/upload`.
+
+**From the server**: run the install command again. `.env`, `secrets/`, the certificate and the volumes are kept. By hand, with a package you built:
 ```bash
 tar -xf forge-docker-<new>.tar --strip-components=1 -C /opt/forge-docker
 cd /opt/forge-docker && ./setup.sh
 ```
-Take a backup first. To go back: `./setup.sh <previous version>` (its image is still on the host; migrations are additive).
-**Settings › Software update** and **Web certificate** depend on systemd: in Docker they only explain this procedure.
+This way does not make a backup: take one first. To go back: `./setup.sh <previous version>` (its image is still on the host; migrations are additive).
+**Settings › Web certificate** changes nothing in Docker: the certificate is the pair of files in `tls/`.
 
 ## Backup
 Three things are needed: the database, `secrets/` (without `secret_key` no stored credential can be decrypted) and `.env`.
@@ -167,7 +185,7 @@ docker cp <old>/var/lib/forge/. forge-forge-1:/var/lib/forge/ && docker compose 
 ## Development
 ```bash
 scripts/dev-docker.sh bash scripts/run-tests.sh                 # full test suite
-scripts/dev-docker.sh cargo run --release -- docs-snapshot      # Documentation Center snapshot
+scripts/dev-docker.sh cargo run --release --bin forge -- docs-snapshot      # Documentation Center snapshot
 REPO=$PWD bash scripts/build-docker.sh                          # image + package in dist/
 ```
 

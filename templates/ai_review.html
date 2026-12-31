@@ -6,7 +6,7 @@
 {% if not ('ai.run' in me.perms) %}<div class="warnbox small">You can see the queue, but deciding needs the <b>ai.run</b> permission. Ask an administrator (Settings › Access › Users).</div>{% endif %}
 <div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Task</th><th>Agent</th><th>Subject</th><th>Started by</th><th>Finished</th><th></th></tr></thead><tbody>
 {% for r in rows %}
-{% set href = "/cves/" ~ r.subject_id if r.subject_type == "cve" else ("/research/" ~ r.subject_id if r.subject_type == "research" else "/signatures/" ~ r.subject_id) %}
+{% set href = "/cves/" ~ r.subject_id if r.subject_type == "cve" else ("/research/" ~ r.subject_id if r.subject_type == "research" else ("/ares/runs/" ~ r.subject_id if r.subject_type == "range_run" else "/signatures/" ~ r.subject_id)) %}
 <tr><td><a class="mono" href="/ai/tasks/{{ r.id }}">{{ r.id|short }}</a></td>
 <td class="nowrap">{{ r.agent_slug }}{% if r.parent_task_id %} <span class="badge-f" title="delegated by an accepted ATLAS plan">ATLAS</span>{% endif %}</td>
 <td><span class="muted small">{{ r.subject_type }}</span> <a href="{{ href }}">{{ r.subject_label or r.subject_id }}</a></td>

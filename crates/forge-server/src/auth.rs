@@ -38,9 +38,8 @@ pub fn random_hex(n: usize) -> String {
     hex::encode(b)
 }
 
-pub fn sha256(s: &str) -> String {
-    hex::encode(Sha256::digest(s.as_bytes()))
-}
+pub fn sha256(s: &str) -> String { sha256_bytes(s.as_bytes()) }
+pub fn sha256_bytes(b: &[u8]) -> String { hex::encode(Sha256::digest(b)) }
 
 pub fn hash_password(pw: &str) -> anyhow::Result<String> {
     let salt = SaltString::generate(&mut PwRng);
@@ -81,11 +80,14 @@ pub enum Login {
     ChangeDue,
 }
 
+/// Wrong passwords from one address, whatever the usernames, before it has to wait like a single account does.
+const PER_ADDRESS: u32 = 20;
+
 fn throttled(st: &AppState, key: &str) -> bool {
     let mut f = st.login_fail.lock().unwrap();
     match f.get(key) {
         Some((_, t)) if t.elapsed() >= Duration::from_secs(300) => { f.remove(key); false }
-        Some((n, _)) => *n >= 5,
+        Some((n, _)) => *n >= if key.starts_with("ip:") { PER_ADDRESS } else { 5 },
         None => false,
     }
 }
@@ -149,6 +151,15 @@ async fn provision(st: &AppState, uname: &str, source: &str) -> Result<(), Denie
 
 /// Prove the credentials (local hash or the pinned directory), then account state and trusted hosts.
 async fn verify(st: &AppState, uname: &str, pw: &str, ip: Option<std::net::IpAddr>) -> Result<Account, Denied> {
+    let from = ip.map(|ip| format!("ip:{ip}"));
+    if from.as_ref().is_some_and(|k| throttled(st, k)) { return Err("too many failed attempts; wait 5 minutes".into()); }
+    let r = verify_account(st, uname, pw, ip).await;
+    // A good password does not clear the address: an account of one's own must not buy more guesses.
+    if let (Err(_), Some(k)) = (&r, &from) { record_failure(st, k); }
+    r
+}
+
+async fn verify_account(st: &AppState, uname: &str, pw: &str, ip: Option<std::net::IpAddr>) -> Result<Account, Denied> {
     if throttled(st, uname) { return Err("too many failed attempts; wait 5 minutes".into()); }
     let mut row = account(st, uname).await?;
     // A directory user seen for the first time was just proven by authenticate_any: never ask the directory twice.

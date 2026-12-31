@@ -11,6 +11,7 @@
     <label class="f" for="cp">Current password</label><input class="form-f" id="cp" name="current" type="password" autocomplete="current-password" required>
     <label class="f" for="np">New password</label><input class="form-f" id="np" name="new" type="password" autocomplete="new-password" minlength="12" required>
     <p class="small muted" style="margin:.3rem 0 0">Password policy: {{ rules|join("; ") }}.</p>
+    <label class="small" style="display:flex;gap:.4rem;align-items:center;margin-top:.6rem"><input type="checkbox" name="revoke_keys"> Also revoke my API keys (tick this if the old password may be known to somebody)</label>
     <button class="btn-f primary" style="margin-top:.6rem">Change (signs out all my sessions)</button></form>{% endif %}
   <section class="f-card"><h2>My permissions</h2>
     {% if perms %}<ul class="small" style="margin:0;padding-left:1.1rem">{% for p in perms %}<li><span class="mono">{{ p.key }}</span> <span class="muted">— {{ p.label }}</span></li>{% endfor %}</ul>

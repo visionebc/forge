@@ -7,6 +7,7 @@
 mod agents;
 mod ai;
 mod api;
+mod ares;
 mod audit;
 mod auth;
 mod chat;
@@ -16,6 +17,7 @@ mod devref;
 mod docs;
 mod fortiweb;
 mod fuzz;
+mod ips;
 mod jobs;
 mod knowledge;
 mod lab;
@@ -34,6 +36,7 @@ mod tools;
 mod trace;
 mod trust;
 mod update;
+mod vendor_signatures;
 mod veyrs;
 mod web;
 
@@ -107,6 +110,33 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt().json().with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,sqlx=warn".into())).init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = args.first().map(|s| s.as_str()).unwrap_or("serve");
+    // Signing and checking a package need no installation.
+    match cmd {
+        "update-keygen" => {
+            let out = std::path::PathBuf::from(args.get(1).context("update-keygen <private-key-file>")?);
+            let k = forge_core::package::generate_key();
+            write_private(&out, base64::Engine::encode(&base64::engine::general_purpose::STANDARD, k.to_bytes()).as_bytes(), true)
+                .with_context(|| format!("{}: refusing to overwrite a signing key", out.display()))?;
+            println!("{}  # forge update key {}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, k.verifying_key().as_bytes()), update::key_id(&k.verifying_key()));
+            return Ok(());
+        }
+        "update-sign" => {
+            let dir = std::path::PathBuf::from(args.get(1).context("update-sign <stage-dir> <private-key-file>")?);
+            let key = update::read_signing_key(std::path::Path::new(args.get(2).context("private key file")?))?;
+            let e = |k: &str| std::env::var(k).unwrap_or_default();
+            let m = update::sign_dir(&dir, &key, state::VERSION, &e("FORGE_UPDATE_COMMIT"), &e("FORGE_UPDATE_MIN_FROM"), &e("FORGE_UPDATE_NOTES"))?;
+            println!("signed FORGE {} ({} files, key {})", m.version, m.files.len(), update::key_id(&key.verifying_key()));
+            return Ok(());
+        }
+        // Run by the host's updater.sh in the installed image: update-verify <package> <empty dir> [--allow-downgrade]
+        "update-verify" => {
+            let p = |i: usize| args.get(i).map(std::path::PathBuf::from).context("update-verify <package> <out-dir> [--allow-downgrade]");
+            let (m, kind, signer) = update::verify_package(&p(1)?, &p(2)?, args.get(3).is_some_and(|a| a == "--allow-downgrade"))?;
+            println!("{kind} {} {signer}", m.version);
+            return Ok(());
+        }
+        _ => {}
+    }
     let cfg = Config::load()?;
     // Update tooling runs without the database (the runner restarts the server).
     match cmd {
@@ -124,22 +154,6 @@ async fn main() -> Result<()> {
             let commit = std::process::Command::new("git").args(["-c", &format!("safe.directory={}", cfg.repo_dir.display()), "-C"]).arg(&cfg.repo_dir).args(["rev-parse", "--short", "HEAD"])
                 .output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
             println!("{}", devref::write_snapshot(&cfg.repo_dir, &cfg.data_dir, &commit)?);
-            return Ok(());
-        }
-        "update-keygen" => {
-            let out = std::path::PathBuf::from(args.get(1).context("update-keygen <private-key-file>")?);
-            let k = forge_core::package::generate_key();
-            write_private(&out, base64::Engine::encode(&base64::engine::general_purpose::STANDARD, k.to_bytes()).as_bytes(), true)
-                .with_context(|| format!("{}: refusing to overwrite a signing key", out.display()))?;
-            println!("{}  # forge update key {}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, k.verifying_key().as_bytes()), update::key_id(&k.verifying_key()));
-            return Ok(());
-        }
-        "update-sign" => {
-            let dir = std::path::PathBuf::from(args.get(1).context("update-sign <stage-dir> <private-key-file>")?);
-            let key = update::read_signing_key(std::path::Path::new(args.get(2).context("private key file")?))?;
-            let e = |k: &str| std::env::var(k).unwrap_or_default();
-            let m = update::sign_dir(&dir, &key, state::VERSION, &e("FORGE_UPDATE_COMMIT"), &e("FORGE_UPDATE_MIN_FROM"), &e("FORGE_UPDATE_NOTES"))?;
-            println!("signed FORGE {} ({} files, key {})", m.version, m.files.len(), update::key_id(&key.verifying_key()));
             return Ok(());
         }
         _ => {}
@@ -219,6 +233,8 @@ async fn main() -> Result<()> {
 
 #[cfg(test)]
 mod ai_tests;
+#[cfg(test)]
+mod ares_tests;
 #[cfg(test)]
 mod http_tests;
 #[cfg(test)]

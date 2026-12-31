@@ -48,7 +48,10 @@ pub async fn run(st: &AppState, network: bool) -> Vec<Value> {
         Ok(m) => c.push(check("Platform", "Secret key", "fail", format!("mode {:o}: readable by others or writable by the group", m.permissions().mode() & 0o777), "chown root:forge and chmod 0640 the key file (as scripts/install.sh does).")),
         Err(e) => c.push(check("Platform", "Secret key", "fail", e.to_string(), "Restore /etc/forge/secret.key from your backup.")),
     }
-    for (unit, what, fix) in [("forge-updater.path", "Software update runner", "systemctl enable --now forge-updater.path (as root)"), ("forge-tls.path", "Web certificate runner", "systemctl enable --now forge-tls.path (as root)")] {
+    let runner = crate::update::runner(cfg);
+    let (ok, fix) = (runner == "active", if crate::state::in_docker() { "sudo ./setup.sh in the folder of FORGE on the server" } else { "systemctl enable --now forge-updater.path (as root)" });
+    c.push(check("Platform", "Software update runner", if ok { "ok" } else { "fail" }, runner, if ok { "" } else { fix }));
+    for (unit, what, fix) in [("forge-tls.path", "Web certificate runner", "systemctl enable --now forge-tls.path (as root)")] {
         match crate::state::runner_state(unit).as_str() {
             "active" => c.push(check("Platform", what, "ok", format!("{unit}: active"), "")),
             "docker" => c.push(check("Platform", what, "info", "not used in Docker (docs: Docker deployment)", "")),

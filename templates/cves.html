@@ -5,7 +5,7 @@
 <p class="muted">Sources: CISA KEV (full catalogue, daily), FIRST EPSS (batched), NVD API 2.0 (per CVE, ≈ 1 request / 6.5 s, or 0.7 s with an NVD API key in Settings › Integrations › VEYRS · CVE source). Every sync is logged with its URL and result.</p>
 <div class="f-grid two">
   <div class="f-card"><h3>Sources</h3>
-    <table class="f-table"><tbody>{% for s in syncs %}<tr><td>{{ s.source|upper }}</td><td class="small">{{ s.finished_at|ts if s.finished_at else "running…" }}</td><td>{% if s.finished_at %}{{ m.bool(s.ok, "ok", "failed") }}{% else %}{{ m.state("running") }}{% endif %}</td><td class="small mono">{{ s.summary|tojson }}</td></tr>{% else %}<tr><td class="muted">Never synced.</td></tr>{% endfor %}</tbody></table>
+    <table class="f-table"><tbody>{% for s in syncs %}<tr><td class="nowrap">{{ s.source|upper }}</td><td class="small">{{ s.finished_at|ts if s.finished_at else "running…" }}</td><td>{% if s.finished_at %}{{ m.bool(s.ok, "ok", "failed") }}{% else %}{{ m.state("running") }}{% endif %}</td><td class="small mono">{{ s.summary|tojson }}</td></tr>{% else %}<tr><td class="muted">Never synced.</td></tr>{% endfor %}</tbody></table>
     {% if 'cves.manage' in me.perms %}<div class="row-f" style="margin-top:.6rem">
       {% for src, label in [["kev","Sync KEV"],["epss","Sync EPSS"],["nvd","Enrich 40 from NVD"]] %}
       <form method="post" action="/cves/refresh" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="source" value="{{ src }}"><button class="btn-f"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>{{ label }}</button></form>{% endfor %}

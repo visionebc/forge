@@ -2,7 +2,7 @@
 {% block title %}AI task {{ t.id|short }}{% endblock %}
 {% block content %}
 {% if t.status in ["queued","running"] %}<div data-autorefresh="4"></div>{% endif %}
-{% set back = "/cves/" ~ t.subject_id if t.subject_type == "cve" else ("/research/" ~ t.subject_id if t.subject_type == "research" else "/signatures/" ~ t.subject_id) %}
+{% set back = "/cves/" ~ t.subject_id if t.subject_type == "cve" else ("/research/" ~ t.subject_id if t.subject_type == "research" else ("/ares/runs/" ~ t.subject_id if t.subject_type == "range_run" else "/signatures/" ~ t.subject_id)) %}
 <p class="small"><a href="{{ back }}">← {{ t.subject_type }} {{ t.subject_id }}</a></p>
 <h1>AI task <span class="mono">{{ t.id|short }}</span> {{ m.state(t.status) }} {{ m.state(t.review_state) }}</h1>
 <p class="muted small">{{ agent.name if agent else t.agent_slug }} · provider {{ t.provider_name or "—" }} · model <span class="mono">{{ t.model or "—" }}</span> · prompt <span class="mono">{{ t.prompt_hash }}</span> · started by {{ t.username }} {{ t.created_at|ts }}

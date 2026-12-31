@@ -39,6 +39,7 @@ sha1 = "0.10"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 x509-parser = "0.16"
 ldap3 = { version = "0.12", default-features = false, features = ["tls-rustls-ring"] }
+libc = "0.2"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 md-5 = "0.10"

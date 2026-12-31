@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run a development command in a container, against a throwaway PostgreSQL (nothing but Docker on the host):
 #   scripts/dev-docker.sh bash scripts/run-tests.sh
-#   scripts/dev-docker.sh cargo run --release -- docs-snapshot
+#   scripts/dev-docker.sh cargo run --release --bin forge -- docs-snapshot
 # Results land in the stack's data volume, where the Documentation Center reads them.
 set -euo pipefail
 [ $# -gt 0 ] || { sed -n 2,5p "$0"; exit 2; }

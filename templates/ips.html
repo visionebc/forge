@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "ips" %}
+{% block title %}FortiGate IPS{% endblock %}
+{% block content %}
+<h1>FortiGate IPS</h1>
+<p class="muted">Which vulnerabilities each FortiGate blocks today. SATOM reads the signatures and the policies of the FortiGates every hour; FORGE says what is left to do.</p>
+{% for e in errors %}<div class="warnbox small">{{ e.name }}: {{ e.ips_error }}</div>{% endfor %}
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>FortiGate</th><th>IPS database</th><th>Blocks</th><th>Only detects</th><th>Not in use</th><th>Read by SATOM</th></tr></thead><tbody>
+{% for d in devices %}<tr><td><a href="/ips?f_device={{ d.id }}">{{ d.name }}</a></td>
+  <td><span class="mono">{{ d.db_version or "?" }}</span>{% if d.db_date %} · {{ d.db_date[:10] }}{% endif %} {% if d.db_old %}<span class="badge-f b-bad">old</span>{% endif %}{% if not d.licensed %} <span class="badge-f b-warn">no licence for updates</span>{% endif %}</td>
+  <td>{{ d.block }} CVEs</td><td>{{ d.detect }}</td><td>{{ d.unused }}</td>
+  <td class="small">{{ d.read_at|ts if d.read_at else "never" }}{% if d.stale %} <span class="badge-f b-bad">too old</span>{% endif %}{% if d.error %}<div class="muted">{{ d.error }}</div>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6"><div class="f-empty">No FortiGate yet. Pair a SATOM that manages one in Settings › Integrations.</div></td></tr>{% endfor %}
+</tbody><tfoot><tr><td colspan="6" class="small muted">Total: {{ devices|length }}</td></tr></tfoot></table></div>
+<form method="get" action="/ips" role="search" data-autosubmit>
+<p class="muted small">{{ total }} lines · page {{ page }} of {{ pages if pages > 0 else 1 }}{% if qs %} · <a href="/ips">Clear filters</a>{% endif %}</p>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>CVE</th><th>KEV</th><th>FortiGate</th><th>Today</th><th>Signature</th><th>Protected networks</th><th>What to do</th></tr>
+<tr class="f-colf"><th>{{ m.coltext("f_cve", "CVE id", f.cve) }}</th><th>{{ m.colsel("kev", "KEV", [["1","in KEV"],["0","not in KEV"]], f.kev) }}</th>
+  <th><select class="form-f" name="f_device" aria-label="Filter by FortiGate"><option value="">All</option>{% for d in devices %}<option value="{{ d.id }}" {% if f.device == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></th>
+  <th>{{ m.colsel("f_state", "state", [["block","blocks"],["detect","only detects"],["unused","not in use"],["absent","no signature"],["unknown","not known"]], f.state) }}</th>
+  <th>{{ m.coltext("f_sig", "signature", f.sig) }}</th><th></th>
+  <th>{{ m.colsel("f_next", "next step", [["none","nothing"],["close_gaps","close what gets past"],["block","set to block"],["apply","switch it on"],["update","update FortiGuard"],["write","write one"],["read","read again"]], f.next) }}</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a class="mono nowrap" href="/cves/{{ r.cve }}">{{ r.cve }}</a></td><td>{% if r.kev %}<span class="badge-f b-bad">KEV</span>{% else %}—{% endif %}</td><td>{{ r.device }}</td>
+  <td>{{ m.ips_state(r.state) }}</td><td class="small">{% for g in r.signatures[:3] %}<div>{{ g.name }}</div>{% else %}—{% endfor %}{% if r.signatures|length > 3 %}<span class="muted">+{{ r.signatures|length - 3 }}</span>{% endif %}</td>
+  <td class="small">{{ m.ips_zones(r.zones) }}</td><td class="small">{{ m.ips_next(r, me) }}</td></tr>
+{% else %}<tr><td colspan="7"><div class="f-empty">Nothing matches these filters.</div></td></tr>{% endfor %}
+</tbody><tfoot><tr><td colspan="7" class="small muted">Total: {{ total }}</td></tr></tfoot></table>
+<div class="row-f" style="margin-top:.6rem">{% if page > 1 %}<a class="btn-f" href="?{{ qs }}&page={{ page - 1 }}">← Prev</a>{% endif %}{% if page < pages %}<a class="btn-f" href="?{{ qs }}&page={{ page + 1 }}">Next →</a>{% endif %}</div></div>
+</form>
+{% endblock %}

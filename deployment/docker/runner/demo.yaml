@@ -1,0 +1,56 @@
+# A complete ARES bench on one machine, without any device: this runner, an open-source WAF (ModSecurity with the
+# OWASP Core Rule Set) and the harmless target behind it. The bench network has no way out.
+#   docker compose --env-file version.env -f demo.yaml up -d
+# In FORGE: register the runner, then an asset http://172.31.250.3:8080, direct address http://172.31.250.4:8080,
+# server 172.31.250.4, log "read by the runner". Scope of the engagement: 172.31.250.0/28.
+name: ares-demo
+services:
+  runner:
+    image: forge-runner:${RUNNER_VERSION:?use --env-file version.env}
+    restart: unless-stopped
+    env_file: [runner.env]
+    environment:
+      ARES_NETWORKS: 172.31.250.0/28
+      ARES_WAF_LOG: /waf/audit.log
+    volumes: ["waf-log:/waf:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    networks: { bench: { ipv4_address: 172.31.250.2 }, out: {} }
+    mem_limit: 2g
+    pids_limit: 1024
+  waf:
+    image: owasp/modsecurity-crs:nginx-alpine
+    restart: unless-stopped
+    environment:
+      BACKEND: http://target:8080
+      PORT: "8080"
+      MODSEC_RULE_ENGINE: "${WAF_MODE:-On}"      # DetectionOnly: it only writes to its log
+      MODSEC_AUDIT_ENGINE: RelevantOnly
+      MODSEC_AUDIT_LOG: /waf/audit.log
+      MODSEC_AUDIT_LOG_FORMAT: JSON
+      MODSEC_AUDIT_LOG_TYPE: Serial
+    volumes: ["waf-log:/waf"]
+    networks: { bench: { ipv4_address: 172.31.250.3 } }
+    depends_on:
+      target: { condition: service_started }
+      log-owner: { condition: service_completed_successfully }
+  # The WAF writes as its own user (101) in a volume Docker creates for root.
+  log-owner:
+    image: forge-runner:${RUNNER_VERSION}
+    user: "0"
+    entrypoint: [chown, "101:101", /waf]
+    volumes: ["waf-log:/waf"]
+    network_mode: none
+  target:
+    image: forge-runner:${RUNNER_VERSION}
+    command: [target]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    networks: { bench: { ipv4_address: 172.31.250.4 } }
+networks:
+  bench: { internal: true, ipam: { config: [{ subnet: 172.31.250.0/28 }] } }
+  out: {}
+volumes: { waf-log: {} }

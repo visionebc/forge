@@ -2,19 +2,14 @@
 {% block title %}Software update · Settings{% endblock %}
 {% block settings %}
 <h1>Software update</h1>
-{% if runner == "docker" %}
-<section class="f-card"><h2><i class="bi bi-box-seam" aria-hidden="true"></i> Docker deployment</h2>
-  <p>This is <b>FORGE {{ version }}</b> running in a container, so the image is the release: signed update packages are not used here. To update, load or build the new image on the Docker host and run <code>./setup.sh &lt;version&gt;</code> in the stack directory. Data, keys and settings stay in the volumes and in <code>secrets/</code>.</p>
-  <p><a href="/docs/FORGE_DOCKER">Docker deployment guide</a></p>
-</section>
-{% else %}
-<p class="muted">Upload a signed <span class="mono">forge-update-&lt;version&gt;.tar.gz</span>, check it, apply it. The web console only queues the request; a root runner (<span class="mono">forge-updater.path</span> → <span class="mono">forge update-run</span>) re-verifies the package, backs up the database, installs, restarts FORGE, health-checks the new version and <b>rolls back automatically</b> if anything fails.</p>
+{% set pkg = "forge-docker-<version>.tar" if docker else "forge-update-<version>.tar.gz" %}
+<p class="muted">Upload the signed file <span class="mono">{{ pkg }}</span>, read the checks and click <b>Apply</b>. The server checks the signature again, backs up the database, updates and restarts FORGE. If the new version does not start, it <b>goes back to the previous one by itself</b>.{% if docker %} It is the same file FORGE is installed with. More in the <a href="/docs/FORGE_DOCKER">Docker guide</a>.{% endif %}</p>
 
 <section class="f-card" id="this-node"><h2><i class="bi bi-hdd" aria-hidden="true"></i> This node</h2>
   <table class="f-table"><tbody>
-    <tr><th>Host</th><td class="mono">{{ host }}</td></tr>
-    <tr><th>Running version</th><td><b>FORGE {{ version }}</b> <span class="muted small mono">{{ bin }}</span></td></tr>
-    <tr><th>Update runner</th><td>{% if runner == "active" %}<span class="badge-f b-ok"><i class="bi bi-check2" aria-hidden="true"></i>forge-updater.path active</span>{% else %}<span class="badge-f b-bad"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i>forge-updater.path {{ runner }}</span> <span class="small">— applied updates would stay queued. As root: <code>systemctl enable --now forge-updater.path</code></span>{% endif %}</td></tr>
+    <tr><th>{% if docker %}Installed as{% else %}Host{% endif %}</th><td>{% if docker %}Docker containers{% else %}<span class="mono">{{ host }}</span>{% endif %}</td></tr>
+    <tr><th>Running version</th><td><b>FORGE {{ version }}</b>{% if not docker %} <span class="muted small mono">{{ bin }}</span>{% endif %}</td></tr>
+    <tr><th>Update service</th><td>{% if runner == "active" %}<span class="badge-f b-ok"><i class="bi bi-check2" aria-hidden="true"></i>active</span>{% elif docker %}<span class="badge-f b-bad"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i>not installed</span> <span class="small">— on the server, in the folder of FORGE: <code>sudo ./setup.sh</code></span>{% else %}<span class="badge-f b-bad"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i>forge-updater.path {{ runner }}</span> <span class="small">— applied updates would stay queued. As root: <code>systemctl enable --now forge-updater.path</code></span>{% endif %}</td></tr>
     <tr><th>Trust anchor</th><td>{% if keys.ok %}<span class="badge-f b-ok"><i class="bi bi-key" aria-hidden="true"></i>{{ keys.ids|length }} key(s)</span> <span class="mono small">{{ keys.ids|join(", ") }}</span> <span class="muted small">/etc/forge/update-keys</span>{% else %}<span class="badge-f b-bad">missing</span> <span class="small">{{ keys.error }}</span>{% endif %}</td></tr>
   </tbody></table>
 </section>
@@ -30,7 +25,7 @@
 
 <section class="f-card" id="packages"><h2><i class="bi bi-box-seam" aria-hidden="true"></i> Signed packages</h2>
   <div class="row-f" id="upload">
-    <div style="flex:3 1 320px"><label class="f" for="pkgfile">Update package (forge-update-&lt;version&gt;.tar.gz)</label><input class="form-f" id="pkgfile" type="file" accept=".tar.gz,.gz"></div>
+    <div style="flex:3 1 320px"><label class="f" for="pkgfile">Update package ({{ pkg }})</label><input class="form-f" id="pkgfile" type="file" accept=".tar,.gz"></div>
     <div class="f-actions"><button class="btn-f primary" id="pkgupload" type="button" data-csrf="{{ csrf }}"><i class="bi bi-upload" aria-hidden="true"></i>Upload &amp; check</button></div>
   </div>
   <p class="small muted" id="pkgprogress" role="status"></p>
@@ -40,7 +35,7 @@
     <div><b class="mono">{{ p.name }}</b> <span class="muted small">{{ p.size_mb }} MB · uploaded {{ p.uploaded|ts if p.uploaded else "?" }}</span>
       {% if p.preflight and p.preflight.manifest %}<div class="small">FORGE <b>{{ p.preflight.manifest.version }}</b> · commit <span class="mono">{{ p.preflight.manifest.commit[:12] }}</span> · built {{ p.preflight.manifest.built_at|ts }}{% if p.preflight.manifest.notes %} · {{ p.preflight.manifest.notes }}{% endif %}</div>{% endif %}</div>
     {% if p.preflight %}<ul class="f-checks">{% for c in p.preflight.checks %}<li>{% if c.ok %}<i class="bi bi-check-circle-fill" style="color:var(--f-ok)" aria-label="ok"></i>{% else %}<i class="bi bi-x-circle-fill" style="color:var(--f-bad)" aria-label="failed"></i>{% endif %} <b>{{ c.label }}</b> — <span class="small">{{ c.detail }}</span></li>{% endfor %}</ul>{% endif %}
-    <p class="muted small">Apply repeats every check on the server; the runner repeats them again as root.</p>
+    <p class="muted small">Apply repeats every check, and the update service repeats them once more before it changes anything.</p>
     <div class="f-actions">
       <form method="post" action="/settings/update/apply" class="f-actions" data-confirm="Apply {{ p.name }}? FORGE restarts; it rolls back automatically if the health check fails.">
         <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="name" value="{{ p.name }}">
@@ -62,5 +57,4 @@
     <td>{% if r.steps %}<details><summary class="small">log ({{ r.steps|length }})</summary><ol class="f-steps">{% for s in r.steps %}<li class="{{ 'ok' if s.ok else 'bad' }}"><b>{{ s.name }}</b> — {{ s.detail }} <span class="muted">· {{ s.at|ts }}</span></li>{% endfor %}</ol></details>{% endif %}</td></tr>
   {% else %}<tr><td colspan="7" class="muted">No updates yet.</td></tr>{% endfor %}</tbody></table></div>
 </section>
-{% endif %}
 {% endblock %}

@@ -4,7 +4,7 @@
 
 use crate::auth::{self, User};
 use crate::state::{shown, list, AppState};
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
@@ -56,6 +56,17 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/coverage", get(coverage))
         .route("/api/v1/findings", post(finding))
         .route("/api/v1/system/backup", get(system_backup))
+        .route("/api/v1/range/runner/claim", post(range_claim))
+        .route("/api/v1/range/runner/lease", post(range_lease))
+        .route("/api/v1/range/runner/results", post(range_results).layer(DefaultBodyLimit::max(32 * 1024 * 1024)))
+        .route("/api/v1/range/assets", get(range_assets))
+        .route("/api/v1/range/coverage", get(range_coverage))
+        .route("/api/v1/ips/coverage", get(ips_coverage))
+        .route("/api/v1/range/runs", get(range_runs).post(range_create))
+        .route("/api/v1/range/runs/{id}", get(range_run))
+        .route("/api/v1/range/runs/{id}/stop", post(range_stop))
+        .route("/api/v1/range/stop-all", post(range_stop_all))
+        .route("/api/v1/range/reports/verify", post(range_verify))
         .route("/api/v1/proxy/authorize", post(proxy_authorize))
         .route("/api/v1/proxy/flow", post(proxy_flow))
 }
@@ -80,6 +91,99 @@ async fn proxy_flow(State(st): State<AppState>, h: HeaderMap, Json(b): Json<Valu
     proxy_auth(&h)?;
     crate::proxy::record(&st, &b).await.map_err(ise)?;
     Ok(Json(json!({"ok": true})).into_response())
+}
+
+// ---------------------------------------------------------------- ARES ---
+
+/// The runner has its own token; it opens these three calls and nothing else.
+async fn runner(st: &AppState, h: &HeaderMap) -> Result<Uuid, (StatusCode, Json<Value>)> {
+    let t = h.get("authorization").and_then(|v| v.to_str().ok()).and_then(|s| s.strip_prefix("Bearer ")).unwrap_or("");
+    crate::ares::runner_of(st, t).await.map(|r| r.0).ok_or_else(|| err(StatusCode::UNAUTHORIZED, "unknown or disabled runner"))
+}
+fn run_id(b: &Value) -> Result<Uuid, (StatusCode, Json<Value>)> { b["run"].as_str().and_then(|s| Uuid::parse_str(s).ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "bad run id")) }
+
+async fn range_claim(State(st): State<AppState>, h: HeaderMap, Json(b): Json<Value>) -> ApiR {
+    let r = runner(&st, &h).await?;
+    Ok(Json(json!({"order": crate::ares::claim(&st, r, &b).await.map_err(|e| ise(format!("{e:#}")))?})).into_response())
+}
+async fn range_lease(State(st): State<AppState>, h: HeaderMap, Json(b): Json<Value>) -> ApiR {
+    let r = runner(&st, &h).await?;
+    let samples = serde_json::from_value(b["samples"].clone()).unwrap_or_default();
+    let ans = crate::ares::lease(&st, r, run_id(&b)?, samples).await.map_err(|e| ise(format!("{e:#}")))?;
+    Ok(Json(json!({"go": ans.is_ok(), "why": ans.err().unwrap_or_default()})).into_response())
+}
+async fn range_results(State(st): State<AppState>, h: HeaderMap, Json(b): Json<Value>) -> ApiR {
+    let r = runner(&st, &h).await?;
+    if let Some(why) = b["refused"].as_str() {
+        crate::ares::refused(&st, r, why).await.map_err(|e| ise(format!("{e:#}")))?;
+        return Ok(Json(json!({"ok": true})).into_response());
+    }
+    let report = serde_json::from_value(b["report"].clone()).map_err(|e| err(StatusCode::BAD_REQUEST, &format!("bad report: {e}")))?;
+    if crate::ares::results(&st, r, run_id(&b)?, report).await.map_err(|e| ise(format!("{e:#}")))? { Ok(Json(json!({"ok": true})).into_response()) } else { Err(err(StatusCode::CONFLICT, "this run already ended")) }
+}
+
+async fn range_assets(State(st): State<AppState>, jar: CookieJar, h: HeaderMap) -> ApiR {
+    who(&st, &jar, &h, None).await?;
+    let rows = list(&st.db, "SELECT id, name, base_url, environment, platform, must_block, log_source, appliance, known_rps, enabled FROM range_assets ORDER BY name").await.map_err(|e| ise(e.msg))?;
+    Ok(Json(json!({"items": rows})).into_response())
+}
+async fn range_coverage(State(st): State<AppState>, jar: CookieJar, h: HeaderMap) -> ApiR {
+    who(&st, &jar, &h, None).await?;
+    Ok(Json(json!({"items": crate::ares::coverage(&st).await.map_err(|e| ise(format!("{e:#}")))?})).into_response())
+}
+async fn ips_coverage(State(st): State<AppState>, jar: CookieJar, h: HeaderMap) -> ApiR {
+    who(&st, &jar, &h, None).await?;
+    Ok(Json(json!({"devices": crate::ips::proven(&st).await.map_err(|e| ise(format!("{e:#}")))?})).into_response())
+}
+const RUN: &str = "SELECT r.id, r.n, r.status, r.verdict, r.reason, r.risk, r.regression, r.plan->>'title' AS title, r.plan->'work'->>'do' AS kind, r.asset_id, r.campaign_id, r.batch, r.created_at, r.started_at, r.ended_at, r.summary, r.device FROM range_runs r";
+async fn range_runs(State(st): State<AppState>, jar: CookieJar, h: HeaderMap, Query(q): Query<HashMap<String, String>>) -> ApiR {
+    who(&st, &jar, &h, None).await?;
+    let limit: i64 = q.get("limit").and_then(|s| s.parse().ok()).unwrap_or(50).clamp(1, 200);
+    let g = |k: &str| q.get(k).cloned().unwrap_or_default();
+    let rows: Value = sqlx::query_scalar(&crate::state::list_sql(&format!("{RUN} WHERE ($1='' OR r.asset_id::text=$1) AND ($2='' OR r.batch::text=$2) AND ($3='' OR r.verdict=$3) ORDER BY r.n DESC LIMIT $4")))
+        .bind(g("asset")).bind(g("batch")).bind(g("verdict")).bind(limit).fetch_one(&st.db).await.map_err(ise)?;
+    Ok(Json(json!({"items": rows})).into_response())
+}
+async fn range_run(State(st): State<AppState>, jar: CookieJar, h: HeaderMap, Path(id): Path<Uuid>) -> ApiR {
+    who(&st, &jar, &h, None).await?;
+    let mut r: Value = sqlx::query_scalar(&crate::state::one_sql(&format!("{RUN} WHERE r.id=$1"))).bind(id).fetch_optional(&st.db).await.map_err(ise)?.ok_or_else(|| err(StatusCode::NOT_FOUND, "not found"))?;
+    r["results"] = sqlx::query_scalar(&crate::state::list_sql("SELECT n, scenario, technique, name, attack, sent, code, ms, arrived, outcome, request FROM range_results WHERE run_id=$1 ORDER BY n")).bind(id).fetch_one(&st.db).await.map_err(ise)?;
+    Ok(Json(r).into_response())
+}
+/// `dry_run: true` returns the plan and its checks. An R2 test waits here like any other for a second person, who approves it on the page.
+async fn range_create(State(st): State<AppState>, jar: CookieJar, h: HeaderMap, Json(b): Json<Value>) -> ApiR {
+    let u = who(&st, &jar, &h, Some("range.run")).await?;
+    let mut ask: crate::ares::Ask = serde_json::from_value(b.clone()).map_err(|e| err(StatusCode::BAD_REQUEST, &e.to_string()))?;
+    let bad = |e: anyhow::Error| err(StatusCode::UNPROCESSABLE_ENTITY, &shown(&e));
+    // Like the form: without operations, those of the OpenAPI document of the asset.
+    if let forge_core::ares::Work::Api { endpoints } = &mut ask.work && endpoints.is_empty() {
+        let doc = crate::ares::asset(&st, ask.asset).await.map_err(bad)?.openapi;
+        *endpoints = forge_core::ares::endpoints(doc.as_ref().ok_or_else(|| err(StatusCode::UNPROCESSABLE_ENTITY, "the asset has no OpenAPI document: add it on its page"))?).map_err(bad)?.0;
+    }
+    if b["dry_run"] == true {
+        let (p, checks) = crate::ares::preview(&st, &ask).await.map_err(bad)?;
+        return Ok(Json(json!({"plan": p, "plan_sha256": p.sha256(), "checks": checks})).into_response());
+    }
+    let id = crate::ares::create(&st, &ask, b["plan_sha256"].as_str(), u.id, None).await.map_err(bad)?;
+    Ok((StatusCode::CREATED, Json(json!({"id": id}))).into_response())
+}
+async fn range_stop(State(st): State<AppState>, jar: CookieJar, h: HeaderMap, Path(id): Path<Uuid>) -> ApiR {
+    let u = who(&st, &jar, &h, Some("range.run")).await?;
+    let n = crate::ares::stop(&st, Some(id), Some(u.id), &format!("stopped by {}", u.username)).await.map_err(|e| ise(format!("{e:#}")))?;
+    Ok(Json(json!({"stopped": n})).into_response())
+}
+async fn range_stop_all(State(st): State<AppState>, jar: CookieJar, h: HeaderMap) -> ApiR {
+    let u = who(&st, &jar, &h, Some("range.run")).await?;
+    let n = crate::ares::stop(&st, None, Some(u.id), &format!("everything was stopped by {}", u.username)).await.map_err(|e| ise(format!("{e:#}")))?;
+    Ok(Json(json!({"stopped": n})).into_response())
+}
+async fn range_verify(State(st): State<AppState>, jar: CookieJar, h: HeaderMap, Json(env): Json<Value>) -> ApiR {
+    who(&st, &jar, &h, None).await?;
+    let trusted = crate::packages::trusted_keys(&st).await.map_err(|e| ise(format!("{e:#}")))?;
+    Ok(Json(match forge_core::package::verify_as(&env, &trusted, crate::ares::REPORT) {
+        forge_core::package::Verdict::Valid { key_id } => json!({"valid": true, "key_id": key_id}),
+        forge_core::package::Verdict::Invalid(m) => json!({"valid": false, "reason": m}),
+    }).into_response())
 }
 
 async fn health(State(st): State<AppState>) -> impl IntoResponse {
@@ -108,6 +212,17 @@ async fn openapi() -> impl IntoResponse {
             "/api/v1/packages/releases": {"get": p("Signed forge.release/1 envelope: (package, signature, exact FortiWeb build) a paired SATOM verified on a device; valid 24 h", "read")},
             "/api/v1/system/backup": {"get": p("Encrypted FORGE backup (FORGEBK1: XChaCha20-Poly1305, Argon2id passphrase). Write scope + system.backup, or the service account SATOM is allowed to collect with (any scope)", "read")},
             "/api/v1/coverage": {"get": p("Protection coverage records", "read")},
+            "/api/v1/range/assets": {"get": p("ARES: what may be tested", "read")},
+            "/api/v1/ips/coverage": {"get": p("CVEs the IPS of each FortiGate blocks today, with the networks it protects and what still gets past (`gaps`); a FortiGate whose reading is over 26 hours old is `stale` and lists none", "read")},
+            "/api/v1/range/coverage": {"get": p("ARES: proven protection per asset and check (an ATT&CK technique, or the test itself: bots, rate limit, server failure, TLS, API contract); `stale` says why a proof no longer counts", "read")},
+            "/api/v1/range/runs": {"get": p("ARES: tests (?asset=&batch=&verdict=&limit<=200)", "read"), "post": p("ARES: start a test {asset, work, limits, stop_if}; dry_run=true returns the plan. Needs range.run", "write")},
+            "/api/v1/range/runs/{id}": {"get": p("ARES: a test with every request and its outcome", "read")},
+            "/api/v1/range/runs/{id}/stop": {"post": p("ARES: stop a test. Needs range.run", "write")},
+            "/api/v1/range/stop-all": {"post": p("ARES: stop every test. Needs range.run", "write")},
+            "/api/v1/range/reports/verify": {"post": p("ARES: verify a signed report (body = the JSON file)", "read")},
+            "/api/v1/range/runner/claim": {"post": {"summary": "ARES runner: ask for work (runner token)", "responses": {"200": {"description": "a signed order, or null"}, "401": {"description": "unknown runner"}}}},
+            "/api/v1/range/runner/lease": {"post": {"summary": "ARES runner: renew the permission, every second (runner token)", "responses": {"200": {"description": "go or stop"}, "401": {"description": "unknown runner"}}}},
+            "/api/v1/range/runner/results": {"post": {"summary": "ARES runner: hand over the result (runner token)", "responses": {"200": {"description": "accepted"}, "401": {"description": "unknown runner"}, "409": {"description": "the run already ended"}}}},
             "/api/v1/findings": {"post": p("Optional Pentest intake: {title, summary, cves[], evidence, source_ref}; header Idempotency-Key recommended", "write")}
         }
     }))

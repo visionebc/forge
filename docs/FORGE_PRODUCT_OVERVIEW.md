@@ -41,16 +41,23 @@ Under the defaults, `signatures.review` and `packages.manage` are left out. The 
 ## The value chain
 
 ```mermaid
-flowchart LR
-  A[CVE intelligence<br/>KEV · EPSS · NVD] --> B[Research case]
-  B --> C[Signature<br/>forge.signature/1]
-  C --> D[Lab validation<br/>ModSecurity / Coraza]
-  C --> E[Per-build FortiWeb<br/>capability profile]
-  E --> F[Adapter renderings]
-  D --> G[Human review<br/>not the author]
-  F --> G
-  G --> H[Signed package<br/>Ed25519]
-  H --> I[Coverage<br/>with evidence]
+flowchart TB
+  subgraph P1[1 · Research]
+    direction LR
+    A[CVE intelligence<br/>KEV · EPSS · NVD] --> B[Research case] --> C[Signature<br/>forge.signature/1]
+  end
+  subgraph P2[2 · Prove]
+    direction LR
+    D[Lab validation<br/>ModSecurity · Coraza] ~~~ E[FortiWeb profile<br/>measured per build] --> F[Rendering<br/>for that build]
+  end
+  subgraph P3[3 · Release]
+    direction LR
+    G[Human review<br/>not the author] --> H[Signed package<br/>Ed25519] --> I[Coverage<br/>with evidence]
+  end
+  P1 --> P2 --> P3
+  class P1,A,B,C ext
+  class P2,D,E,F lab
+  class P3,G,H,I human
 ```
 
 1. **CVE intelligence.** FORGE imports the full CISA KEV catalogue, FIRST EPSS scores and NVD API 2.0 details (description, CVSS, CWE, affected CPE ranges, references). Each sync is logged with its URL and result, and changes are kept as CVE history. A heuristic sorts each CVE into a *mitigation applicability* class (WAF-mitigable, IPS-mitigable, vendor patch, and so on). A human can override the class, but only with written evidence. The page says: "The heuristic only triages; a human decides."
@@ -101,4 +108,4 @@ AI agents can help at stages 1–6. They only ever produce proposals (see Princi
 
 ## Related documents
 
-[FORGE_PRODUCT_FEATURES](FORGE_PRODUCT_FEATURES.md) · [FORGE_USER_GUIDE](FORGE_USER_GUIDE.md) · [FORGE_DESIGN_SYSTEM](FORGE_DESIGN_SYSTEM.md) · [FORGE_SIGNATURE_FORMAT](FORGE_SIGNATURE_FORMAT.md) · [FORGE_FORTINET_DEVICE_CAPABILITY_MODEL](FORGE_FORTINET_DEVICE_CAPABILITY_MODEL.md) · [FORGE_AI_WORKFLOW_REFERENCE](FORGE_AI_WORKFLOW_REFERENCE.md) · [FORGE_SOFTWARE_UPDATE](FORGE_SOFTWARE_UPDATE.md)
+[FORGE_PRODUCT_FEATURES](FORGE_PRODUCT_FEATURES.md) · [User manual](MANUAL_START.md) · [FORGE_DESIGN_SYSTEM](FORGE_DESIGN_SYSTEM.md) · [FORGE_SIGNATURE_FORMAT](FORGE_SIGNATURE_FORMAT.md) · [FORGE_FORTINET_DEVICE_CAPABILITY_MODEL](FORGE_FORTINET_DEVICE_CAPABILITY_MODEL.md) · [FORGE_AI_WORKFLOW_REFERENCE](FORGE_AI_WORKFLOW_REFERENCE.md) · [FORGE_SOFTWARE_UPDATE](FORGE_SOFTWARE_UPDATE.md)

@@ -52,10 +52,12 @@ impl Config {
     }
 }
 
+pub fn in_docker() -> bool { std::path::Path::new("/.dockerenv").exists() }
+
 /// State of a root runner unit (`systemctl is-active`), or "docker" inside a container: there is no systemd
-/// there, the image is the release and nginx is its own service, so nothing would ever run a queued request.
+/// there and nginx is its own service. Software updates have a runner on the host: see `update::runner`.
 pub fn runner_state(unit: &str) -> String {
-    if std::path::Path::new("/.dockerenv").exists() { return "docker".into(); }
+    if in_docker() { return "docker".into(); }
     std::process::Command::new("systemctl").args(["is-active", unit]).output().ok()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "unknown".into())
 }
@@ -166,7 +168,10 @@ pub async fn set_setting(db: &PgPool, key: &str, v: Value) -> anyhow::Result<()>
 // -------------------------------------------------------------------- HTML ---
 
 pub fn render(st: &AppState, user: Option<&User>, name: &str, mut ctx: Value) -> R {
+    static SCREENS: std::sync::OnceLock<HashMap<String, Value>> = std::sync::OnceLock::new();
+    let help = SCREENS.get_or_init(|| crate::docs::screens(&st.cfg.docs_dir)).get(name);
     if let Value::Object(m) = &mut ctx {
+        m.insert("help".into(), json!(help));
         m.insert("version".into(), json!(VERSION));
         m.insert("year".into(), json!(chrono::Utc::now().format("%Y").to_string()));
         if let Some(u) = user {
@@ -175,8 +180,12 @@ pub fn render(st: &AppState, user: Option<&User>, name: &str, mut ctx: Value) ->
         }
     }
     let t = st.tpl.get_template(name)?;
-    Ok(Html(t.render(ctx)?).into_response())
+    let mut html = t.render(ctx)?;
+    if help.is_some() { html = html.replacen("</h1>", HELP_BUTTON, 1); }
+    Ok(Html(html).into_response())
 }
+/// Opens the `#help` popover of base.html. It is added here, so that no page can be left without it.
+const HELP_BUTTON: &str = " <button type=\"button\" class=\"f-help-btn\" popovertarget=\"help\" popovertargetaction=\"show\" aria-label=\"What is this screen?\"><i class=\"bi bi-info-circle\" aria-hidden=\"true\"></i></button></h1>";
 
 pub fn to(path: &str) -> Response {
     Redirect::to(path).into_response()
@@ -184,8 +193,18 @@ pub fn to(path: &str) -> Response {
 
 /// Redirect back with a flash message in the query string (escaped by templates).
 pub fn flash(path: &str, msg: &str) -> Response {
+    Redirect::to(&notice(path, "msg", msg)).into_response()
+}
+
+/// The text travels in the URL with a seal made by this process: `web::unsealed_notices` drops any other,
+/// so a link cannot make FORGE show somebody else's words.
+pub fn notice(path: &str, key: &str, text: &str) -> String {
     let sep = if path.contains('?') { '&' } else { '?' };
-    Redirect::to(&format!("{path}{sep}msg={}", urlenc(msg))).into_response()
+    format!("{path}{sep}{key}={}&seal={}", urlenc(text), seal(text))
+}
+pub fn seal(text: &str) -> String {
+    static KEY: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| crate::auth::random_hex(32));
+    crate::auth::sha256(&format!("{}{text}", *KEY))[..24].to_string()
 }
 
 pub fn urlenc(s: &str) -> String {

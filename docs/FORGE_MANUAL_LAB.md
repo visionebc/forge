@@ -13,8 +13,10 @@ in code at the network layer, not in the browser and not by the AI.
 ## Before you can test: an authorised engagement
 
 1. **Engagements** (`/engagements`) — create an engagement for the client and
-   the work. An administrator records the written authorisation
-   (`engagements.authorise`); until that is on record, nothing can be tested.
+   the work. Another person records the written authorisation
+   (`engagements.authorise`) and its last day (UTC, 366 days at most). Until
+   that is on record, and after that day, nothing can be tested.
+   Whoever created the engagement or wrote part of its scope cannot authorise it.
 2. **Scope** — add include/exclude rules (host exact, `.domain.com` suffix,
    IPv4 CIDR, or `*`; ports as `*` or lists/ranges). **Excludes win, and the
    default is deny**: a destination is reachable only if a rule allows it.
@@ -25,8 +27,12 @@ in code at the network layer, not in the browser and not by the AI.
      An excluded address is still refused, and a name that resolves to a private
      address needs that address in scope.
 
-   Closing the engagement or withdrawing its authorisation stops the proxy's
-   traffic at once.
+   Widening the scope withdraws the authorisation: a new include rule, an
+   exclusion removed, or "the name is enough". Narrowing it does not.
+
+   Closing the engagement, withdrawing its authorisation or reaching its last
+   day stops the proxy's traffic at once. A fuzzer run cut by a restart of FORGE
+   ends as an error with the results it had; it never starts again on its own.
 3. **Manual Lab** (`/manual`) — pins the active engagement and shows its scope
    and recent activity. The tools attach here.
 

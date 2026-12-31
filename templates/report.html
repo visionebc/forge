@@ -10,7 +10,7 @@
 
 <div class="f-card">
   <h2>Scope &amp; authorisation</h2>
-  <p>{{ m.bool(e.authorised, "authorised", "NOT authorised") }}{% if e.authorised_by_name %} — recorded by {{ e.authorised_by_name }} {{ e.authorised_at|ts }}{% endif %}</p>
+  <p>{{ m.bool(e.authorised, "authorised", "NOT authorised") }}{% if e.authorised_by_name %} — recorded by {{ e.authorised_by_name }} {{ e.authorised_at|ts }}, valid until {{ e.authorised_until|ts }}{% endif %}</p>
   <p>Host names in scope: {% if e.scope_by_name %}the name was enough; excluded and unlisted private addresses were refused{% else %}the IP address had to be in scope too{% endif %}.</p>
   {% if e.summary %}<p>{{ e.summary }}</p>{% endif %}
   <table class="f-table"><thead><tr><th>Rule</th><th>Host</th><th>Ports</th><th>Note</th></tr></thead><tbody>

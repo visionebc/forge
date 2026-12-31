@@ -45,12 +45,26 @@ mod tests {
     }
 }
 
+/// End a run that did not finish, keeping the results it has.
+pub async fn end(st: &AppState, id: Uuid, why: &str) -> Result<()> {
+    sqlx::query("UPDATE fuzz_runs SET status='error', error=$2, finished_at=now() WHERE id=$1 AND status IN ('queued','running')")
+        .bind(id).bind(why).execute(&st.db).await?;
+    Ok(())
+}
+
 pub async fn run(st: &AppState, run_id: &str) -> Result<()> {
     let id = Uuid::parse_str(run_id).context("fatal: bad fuzz run id")?;
+    // Only a run that never started: what was sent once is not sent again.
+    if sqlx::query("UPDATE fuzz_runs SET status='running' WHERE id=$1 AND status='queued'").bind(id).execute(&st.db).await?.rows_affected() == 0 { return Ok(()); }
+    let res = send_all(st, id).await;
+    if let Err(e) = &res { end(st, id, &format!("the run failed: {e:#}")).await?; }
+    res
+}
+
+async fn send_all(st: &AppState, id: Uuid) -> Result<()> {
     let (method, url_t, headers, body, payloads, max_req, delay): (String, String, String, String, String, i32, i32) =
         sqlx::query_as("SELECT method, url_template, headers, body, payloads, max_requests, delay_ms FROM fuzz_runs WHERE id=$1")
             .bind(id).fetch_one(&st.db).await?;
-    sqlx::query("UPDATE fuzz_runs SET status='running' WHERE id=$1").bind(id).execute(&st.db).await?;
     let (cap, min_delay) = limits(&st.db).await;
     let max = max_req.clamp(1, cap) as usize;
     let delay = delay.max(min_delay) as u64;

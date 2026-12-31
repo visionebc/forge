@@ -1,0 +1,19 @@
+[package]
+name = "forge-runner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "ARES runner: sends the signed, bounded tests FORGE orders, and the harmless target they are sent to."
+
+[dependencies]
+forge-core = { path = "../forge-core" }
+serde_json.workspace = true
+anyhow.workspace = true
+base64.workspace = true
+chrono.workspace = true
+ed25519-dalek.workspace = true
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }

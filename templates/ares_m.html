@@ -1,0 +1,31 @@
+{# ARES: heading, tabs and the stop button that every page carries. #}
+{% macro head(title, tab, ares, csrf, me) -%}
+<div class="row-f f-toolbar"><h1 style="flex:1 1 auto">{{ title }}</h1>
+  <div class="f-actions">{% if 'range.run' in me.perms and tab != "new" %}<a class="btn-f primary" href="/ares/new"><i class="bi bi-play-fill" aria-hidden="true"></i>New test</a>{% endif %}
+  <form method="post" action="/ares/stop-all" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f danger" title="Every waiting and running test, of everybody"><i class="bi bi-stop-circle-fill" aria-hidden="true"></i>Stop everything{% if ares.live %} ({{ ares.live }}){% endif %}</button></form></div></div>
+{% if not ares.on %}<div class="warnbox"><b>ARES is off.</b> No test can start. An administrator switches it on in <a href="/ares/runners">Runners</a>.</div>{% endif %}
+<nav class="tabs-f" aria-label="ARES">{% for k, h, t in [["dash","/ares","Overview"],["runs","/ares/runs","Tests"],["assets","/ares/assets","Assets"],["campaigns","/ares/campaigns","Campaigns"],["scenarios","/ares/scenarios","Scenarios"],["captures","/ares/captures","Captures"],["report","/ares/report","Reports"]] %}<a href="{{ h }}" class="{{ 'active' if tab == k }}">{{ t }}</a>{% endfor %}{% if 'range.runners' in me.perms %}<a href="/ares/runners" class="{{ 'active' if tab == 'runners' }}">Runners</a>{% endif %}</nav>
+{%- endmacro %}
+
+{% macro verdict(v, status="done") -%}
+{%- set m = {"passed": ["b-ok","shield-check"], "failed": ["b-bad","shield-x"], "inconclusive": ["b-warn","question-circle"]} -%}
+{%- if v and v in m %}<span class="badge-f {{ m[v][0] }}"><i class="bi bi-{{ m[v][1] }}" aria-hidden="true"></i>{{ v }}</span>{% endif -%}
+{%- endmacro %}
+
+{% macro risk(r) -%}<span class="badge-f {{ {'R0':'b-neutral','R1':'b-info','R2':'b-warn'}[r] }}" title="{{ {'R0':'single requests','R1':'moderate load','R2':'looks for the limit or simulates a fault: a second person approves it'}[r] }}">{{ r }}</span>{%- endmacro %}
+
+{% macro outcome(o) -%}
+{%- set m = {"blocked": ["b-ok","shield-check","blocked"], "blocked_unlogged": ["b-warn","shield-exclamation","blocked, not logged"], "detected": ["b-warn","eye","only detected"], "missed": ["b-bad","x-octagon","not detected"], "passed": ["b-ok","check2","got through"], "false_positive": ["b-bad","exclamation-octagon","false positive"], "not_sent": ["b-neutral","dash-circle","not sent"], "unknown": ["b-neutral","question-circle","unknown"]} -%}
+{%- if o in m %}<span class="badge-f {{ m[o][0] }}"><i class="bi bi-{{ m[o][1] }}" aria-hidden="true"></i>{{ m[o][2] }}</span>{% else %}—{% endif -%}
+{%- endmacro %}
+
+{% macro chart(c) -%}
+<figure class="f-chart" data-chart='{{ c.points|tojson }}' data-unit="{{ c.unit }}" data-step="{{ c.step }}"><figcaption>{{ c.title }} <span class="muted small">highest {{ c.max|round(1) }} {{ c.unit }}</span></figcaption>
+<svg viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="{{ c.title }}: highest {{ c.max|round(1) }} {{ c.unit }}, {{ c.points|length }} points"><line x1="0" y1="118" x2="600" y2="118" class="ax"/><line x1="0" y1="10" x2="600" y2="10" class="ax"/><path d="{{ c.path }}"/><line class="cross" y1="6" y2="118"/></svg><output class="small" aria-live="off"></output></figure>
+{%- endmacro %}
+
+{% macro rows(list, m, empty) -%}
+<div class="f-scroll"><table class="f-table f-wide"><thead><tr><th>#</th><th>Test</th><th>Asset</th><th>Risk</th><th>State</th><th>Verdict</th><th>Reason</th><th>By</th><th>When</th></tr></thead><tbody>
+{% for r in list %}<tr><td><a href="/ares/runs/{{ r.id }}" class="mono">{{ r.n }}</a></td><td><a href="/ares/runs/{{ r.id }}">{{ r.title }}</a>{% if r.campaign %}<div class="muted small">{{ r.campaign }}</div>{% endif %}</td><td>{{ r.asset }}<div class="muted small">{{ r.platform }}{% if r.firmware %} · {{ r.firmware }}{% endif %}</div></td><td>{{ risk(r.risk) }}</td><td>{{ m.state(r.status) }}</td><td>{{ verdict(r.verdict) }}{% if r.regression %} <span class="badge-f b-bad"><i class="bi bi-graph-down-arrow" aria-hidden="true"></i>worse</span>{% endif %}</td><td class="small">{{ r.reason }}</td><td class="small nowrap">{{ r.username }}</td><td class="small nowrap">{{ r.created_at|ts }}</td></tr>
+{% else %}<tr><td colspan="9"><div class="f-empty">{{ empty }}</div></td></tr>{% endfor %}</tbody></table></div>
+{%- endmacro %}

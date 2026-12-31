@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/forge-core", "crates/forge-server"]
+members = ["crates/forge-core", "crates/forge-server", "crates/forge-runner"]
 
 [workspace.package]
-version = "0.28.3"
+version = "0.37.1"
 edition = "2024"
-license = "LicenseRef-Proprietary"
+license = "Elastic-2.0"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -45,6 +45,11 @@ services:
       - lab-work:/var/lib/forge/lab
       - lab-run:/run/forge-lab
       - proxy-ca:/var/lib/forge/proxy-ca:ro
+      # Settings › Software update: FORGE leaves the package and a request, the host's updater.sh does the rest.
+      - ./updates/staging:/var/lib/forge/update-staging
+      - ./updates/requests:/var/lib/forge/update-requests
+      - ./updates/status:/var/lib/forge/update-status:ro
+      - ./update-keys:/etc/forge/update-keys:ro
     networks: [backend, default]
     security_opt: ["no-new-privileges:true"]
     depends_on:

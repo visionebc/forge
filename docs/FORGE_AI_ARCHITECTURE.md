@@ -3,21 +3,21 @@
 
 ```mermaid
 sequenceDiagram
-  participant H as Human (researcher)
+  participant H as Researcher
   participant W as FORGE web
-  participant Q as Job queue (PostgreSQL)
+  participant Q as Job queue<br/>PostgreSQL
   participant R as ai::run_task
-  participant P as Provider (Ollama / OpenAI-compatible / Anthropic)
-  H->>W: Run agent on subject (CSRF + RBAC)
-  W->>Q: ai_tasks row + job (audited)
-  Q->>R: claim (SKIP LOCKED, retries, survives restart)
-  R->>R: policy check (hosted allowed?) · build context · REDACT · wrap <untrusted>
-  R->>P: system = POLICY + agent prompt (hash recorded)
-  P-->>R: text + token usage
-  R->>R: extract JSON · validate (signature schema / tests / plan)
-  R-->>Q: output + artifact + issues + tokens + ms (audited)
-  H->>W: Accept / Reject (accept blocked if artifact invalid)
-  W->>W: Accept → draft artifact authored by H (lifecycle gates still apply) · ATLAS plan → delegated tasks enqueued
+  participant P as AI provider
+  H->>W: Run an agent (CSRF + permission)
+  W->>Q: Task and job, audited
+  Q->>R: Claim (survives a restart)
+  R->>R: Policy check, build context, REDACT, wrap as untrusted
+  R->>P: Policy + agent prompt (its hash is kept)
+  P-->>R: Text and token count
+  R->>R: Extract the JSON and validate it
+  R-->>Q: Output, artifact, problems, tokens, time
+  H->>W: Accept or reject (an invalid artifact cannot be accepted)
+  W->>W: Accept: a draft in the person's name, or the tasks of an ATLAS plan
 ```
 
 - Providers: `crates/forge-server/src/ai.rs` (`chat`, `test_provider`). Capability matrix stored per provider from the last test; FORGE uses chat + prompted JSON, and embeddings for the knowledge base (no tool calling, no streaming).

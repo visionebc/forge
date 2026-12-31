@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% import "ares_m.html" as x %}{% set active = "ares" %}
+{% block title %}ARES runners{% endblock %}
+{% block content %}
+{{ x.head("ARES runners", "runners", ares, csrf, me) }}
+<section class="f-card"><div class="row-f f-toolbar"><div style="flex:3 1 380px"><h2 style="margin:0">ARES is {{ "on" if ares.on else "off" }}</h2><p class="muted small" style="margin:.2rem 0 0">Off, nothing can be sent, and running tests stop within a second.</p></div>
+<form method="post" action="/ares/switch" class="f-actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="f-switch" role="switch" name="on" value="{{ 'false' if ares.on else 'true' }}" aria-checked="{{ 'true' if ares.on else 'false' }}">{{ "On" if ares.on else "Off" }}</button></form></div></section>
+{% if token %}<section class="f-card"><div class="okbox"><b>Runner {{ name }} registered.</b> Its token is shown only now.</div>
+<p>On the machine that will send the traffic, never on this server, save this as <code>compose.yaml</code> and run <code>docker compose up -d</code>. <b>Write the networks it may reach</b>: FORGE cannot change them.</p>
+<pre id="rc">services:
+  runner:
+    image: forge-runner:{{ version }}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=256m"]
+    environment:
+      ARES_FORGE_URL: {{ url }}
+      ARES_RUNNER: {{ name }}
+      ARES_TOKEN: {{ token }}
+      ARES_FORGE_KEY: {{ key }}
+      ARES_NETWORKS: ""        # for example 10.0.40.0/24
+      ARES_MAX_RPS: "200"
+      ARES_MAX_CONNS: "50"
+</pre><div class="f-actions"><button type="button" class="btn-f" data-copy="rc">Copy</button></div></section>{% endif %}
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Runner</th><th>State</th><th>Networks it may reach</th><th>Its ceilings</th><th>Browser</th><th>Tests</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.name }}<div class="muted small">{{ r.info.version or "" }}</div></td><td>{% if not r.enabled %}<span class="badge-f b-neutral">disabled</span>{% elif r.online %}{{ m.state("connected") }}{% else %}{{ m.state("disconnected") }}{% endif %}<div class="muted small">{{ r.last_seen|ts if r.last_seen else "never called" }}</div>{% if r.info.catalogue and r.info.catalogue != catalogue %}<div class="small b-warn">other scenarios: update it</div>{% endif %}</td><td class="mono small">{{ r.info.networks|join(", ") if r.info.networks else "—" }}</td><td class="small">{% if r.info.limits %}{{ r.info.limits.rps }}/s · {{ r.info.limits.conns }} connections · {{ r.info.limits.secs }} s{% else %}—{% endif %}</td><td>{{ m.bool(r.info.browser, "Chromium", "no") }}</td><td>{{ r.runs }}</td><td class="f-td-actions"><form method="post" action="/ares/runners/{{ r.id }}/toggle" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f {{ 'danger' if r.enabled }}">{{ "Disable" if r.enabled else "Enable" }}</button></form></td></tr>
+{% else %}<tr><td colspan="7"><div class="f-empty">No runner yet.</div></td></tr>{% endfor %}</tbody></table></div>
+<form method="post" action="/ares/runners" class="f-card row-f"><input type="hidden" name="csrf" value="{{ csrf }}"><div><label class="f" for="rn">Name of the new runner</label><input class="form-f" id="rn" name="name" pattern="[A-Za-z0-9\-]{3,40}" required></div><div class="f-actions"><button class="btn-f primary">Register</button></div></form>
+<p class="muted small">Public key that signs the orders: <span class="mono">{{ key }}</span></p>
+{% endblock %}

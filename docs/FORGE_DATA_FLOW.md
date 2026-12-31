@@ -7,62 +7,58 @@ This page traces how data enters FORGE, where it is validated, how it is transfo
 
 ```mermaid
 flowchart LR
-  subgraph IN[Inputs]
-    KEV[CISA KEV JSON]
-    EPSS[FIRST EPSS API]
-    NVD[NVD API 2.0]
-    HUM[Human forms]
+  subgraph IN[Comes in]
+    FEED[KEV · EPSS · NVD]
+    HUM([People: forms])
     PEN[POST /api/v1/findings]
-    AIR[AI provider reply]
-    FWB[Lab FortiWeb REST]
-    SAT[SATOM /api/v1]
+    FWB[Lab FortiWeb]
+    SAT[SATOM]
   end
-  subgraph CORE[forge-core]
+  subgraph CORE[Checked by forge-core]
     MIT[mitigation::classify]
-    SIG[Signature::from_json<br/>validate]
-    ADP[adapters::seclang / fortiweb]
-    MET[metrics::summarize<br/>Summary::passes]
-    LC[lifecycle::check]
-    PKG[package::seal / verify]
-    RED[redact]
+    SIG[Signature::from_json]
   end
-  subgraph DB["PostgreSQL"]
-    T1[cves · cve_raw · cve_history · source_syncs]
-    T2[research_cases · research_case_cves · research_notes]
-    T3[signatures · signature_versions · signature_transitions · reviews · test_cases]
-    T4[validation_runs]
-    T5[capability_profiles · compat_results]
-    T6[ai_tasks · ai_agents · ai_providers]
-    T7[packages · signing_keys]
-    T8[integrations · devices]
-    T9[coverage]
-    AUD[audit_log]
+  subgraph DB[Stored in PostgreSQL]
+    T1[(cves · cve_raw<br/>cve_history · source_syncs)]
+    T2[(research_cases<br/>research_notes)]
+    T3[(signatures · versions<br/>reviews · test_cases)]
+    T9[(coverage)]
+    T5[(capability_profiles<br/>compat_results)]
+    T8[(integrations · devices)]
   end
-  KEV --> T1
-  EPSS --> T1
-  NVD --> T1
-  T1 --> MIT --> T1
-  HUM --> T2
-  PEN --> T2
+  FEED --> MIT --> T1
   HUM --> SIG --> T3
-  T3 --> ADP --> LAB[Docker lab] --> MET --> T4
-  T4 --> LC --> T3
-  FWB --> T5
-  T5 --> ADP
-  T1 --> RED
-  T2 --> RED
-  T3 --> RED
-  RED --> AIP[AI provider]
-  AIP --> AIR --> T6
-  T6 -->|human accept| SIG
-  T6 -->|human accept| T2
-  T3 -->|approved only| PKG --> T7
-  T7 -->|download / API| OUT[Envelope JSON<br/>manual import to WAF]
-  SAT --> T8
+  HUM --> T2
   HUM --> T9
-  T3 -. every change .-> AUD
-  T7 -. every change .-> AUD
-  T8 -. sync .-> AUD
+  PEN --> T2
+  FWB --> T5
+  SAT --> T8
+  class IN,FEED,PEN,SAT ext
+  class HUM human
+  class FWB lab
+  class CORE,MIT,SIG app
+  class DB,T1,T2,T3,T5,T8,T9 data
+```
+
+What happens to a stored signature. Changes to signatures, packages and integrations also go to `audit_log`.
+
+```mermaid
+flowchart TB
+  subgraph AI[Help from the AI]
+    direction LR
+    CTX[(cves · cases<br/>signatures)] --> RED[redact] --> AIP[AI provider] --> T6[(ai_tasks)] --> ACC([A person<br/>accepts])
+  end
+  AI -->|draft| T3[(signatures)]
+  T5[(capability_profiles)] --> ADP
+  T3 --> ADP[Rendering<br/>adapters] --> LAB[Docker lab] --> MET[metrics<br/>Summary passes?] --> T4[(validation_runs)]
+  T4 --> LC[lifecycle::check]
+  LC -.->|new state| T3
+  T3 -->|approved only| PKG[package::seal] --> T7[(packages<br/>signing_keys)] --> OUT[Signed JSON<br/>download or API]
+  class AI,AIP,OUT ext
+  class T3,T4,T5,T6,T7,CTX data
+  class ADP,MET,LC,PKG,RED app
+  class LAB lab
+  class ACC human
 ```
 
 ## Flow 1: CVE feed ingest → classification
@@ -83,28 +79,26 @@ Outputs: the CVE list and detail pages, `GET /api/v1/cves[/{id}]`, AI context. E
 ## Flow 2: Signature document → validation → rendering → lab run → metrics → lifecycle
 
 ```mermaid
-stateDiagram-v2
-  [*] --> draft : create (human) / generated (AI accepted)
-  draft --> research
-  research --> generated
-  generated --> draft
-  draft --> testing : system (run starts)
-  research --> testing : system
-  generated --> testing : system
-  failed --> testing : system
-  validated --> testing : system
-  testing --> validated : system (Summary::passes)
-  testing --> failed : system
-  failed --> draft : signatures.edit
-  validated --> pending_approval : signatures.edit + passed run (release gate)
-  validated --> draft : signatures.edit
-  pending_approval --> approved : signatures.review, not author
-  pending_approval --> draft : signatures.review (reject)
-  approved --> published : system (package build)
-  published --> deprecated : signatures.review
-  approved --> revoked : signatures.review
-  published --> revoked : signatures.review
-  deprecated --> revoked : signatures.review
+flowchart TB
+  subgraph W[Writing, by signatures.edit]
+    direction LR
+    draft --> research --> generated --> draft
+  end
+  W -->|a run starts| testing[testing<br/>set by the system]
+  testing -->|passes| validated
+  testing -->|fails| failed
+  failed & validated -.->|edit or run again| W
+  validated -->|edit + passed run| pending[pending_approval]
+  pending -->|review, not the author| approved
+  pending -.->|reject| W
+  approved -->|package built| published
+  published -->|review| deprecated
+  approved & published & deprecated -->|review| revoked
+  class W,draft,research,generated app
+  class testing,pending lab
+  class validated,approved,published human
+  class failed,revoked root
+  class deprecated ext
 ```
 
 (`crates/forge-core/src/lifecycle.rs:72-102`. Every gated transition among draft/research/generated is allowed with `signatures.edit`. Any edit creates a new version in `draft`, `crates/forge-server/src/web/sig.rs:55-70`.)

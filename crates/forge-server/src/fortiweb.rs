@@ -62,6 +62,35 @@ pub async fn tls_fingerprint(host: &str, port: u16) -> Result<String> {
     Ok(fp)
 }
 
+/// Accepts exactly one certificate, on the very connection that carries the password: a device certificate is
+/// usually self-signed, so its fingerprint is the identity. The handshake signature is still checked, which
+/// proves the other end holds the key and did not just replay the certificate.
+#[derive(Debug)]
+struct Pinned { sha256: String, provider: std::sync::Arc<rustls::crypto::CryptoProvider> }
+
+impl rustls::client::danger::ServerCertVerifier for Pinned {
+    fn verify_server_cert(&self, leaf: &rustls::pki_types::CertificateDer<'_>, _: &[rustls::pki_types::CertificateDer<'_>], _: &rustls::pki_types::ServerName<'_>,
+                          _: &[u8], _: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        if crate::auth::sha256_bytes(leaf) == self.sha256 { Ok(rustls::client::danger::ServerCertVerified::assertion()) }
+        else { Err(rustls::Error::General("the certificate is not the one confirmed for this device".into())) }
+    }
+    fn verify_tls12_signature(&self, m: &[u8], c: &rustls::pki_types::CertificateDer<'_>, d: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(m, c, d, &self.provider.signature_verification_algorithms)
+    }
+    fn verify_tls13_signature(&self, m: &[u8], c: &rustls::pki_types::CertificateDer<'_>, d: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(m, c, d, &self.provider.signature_verification_algorithms)
+    }
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> { self.provider.signature_verification_algorithms.supported_schemes() }
+}
+
+/// `fingerprint` as openssl prints it (AA:BB:…) or as plain hex.
+fn pinned_tls(fingerprint: &str) -> Result<rustls::ClientConfig> {
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let pin = Pinned { sha256: fingerprint.replace(':', "").to_ascii_lowercase(), provider: provider.clone() };
+    Ok(rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions()?
+        .dangerous().with_custom_certificate_verifier(std::sync::Arc::new(pin)).with_no_client_auth())
+}
+
 impl Lab {
     pub async fn open(st: &AppState, cfg: &Value) -> Result<Self> {
         let host = cfg["host"].as_str().unwrap_or_default().to_string();
@@ -73,8 +102,7 @@ impl Lab {
             bail!("fatal: lab FortiWeb TLS fingerprint changed (pinned {pinned}, now {live}); re-confirm the lab device");
         }
         let auth = B64.encode(json!({"username": user, "password": pw, "vdom": cfg["vdom"].as_str().unwrap_or("root")}).to_string());
-        // Self-signed lab certificate: identity is enforced by the fingerprint pin above.
-        let client = reqwest::Client::builder().danger_accept_invalid_certs(true).timeout(Duration::from_secs(20)).build()?;
+        let client = reqwest::Client::builder().use_preconfigured_tls(pinned_tls(pinned)?).timeout(Duration::from_secs(20)).build()?;
         let text = |k: &str| cfg[k].as_str().unwrap_or_default().trim_end_matches('/').to_string();
         Ok(Self { host, url: text("url"), bench: text("bench"), auth, client })
     }
@@ -506,5 +534,22 @@ mod tests {
         assert_eq!(differences(&want, &Value::Null).len(), 3);
         let safe = without_ban(json!({"action": "block-period", "severity": "High"}).as_object().unwrap());
         assert_eq!(safe["action"], "alert_deny");
+    }
+}
+
+#[cfg(test)]
+mod pin_tests {
+    use super::*;
+    use rustls::client::danger::ServerCertVerifier;
+
+    #[test]
+    fn only_the_confirmed_certificate_is_accepted() {
+        let der = rustls::pki_types::CertificateDer::from(b"zz certificate".to_vec());
+        let fp = crate::auth::sha256_bytes(&der).to_uppercase().as_bytes().chunks(2).map(|c| std::str::from_utf8(c).unwrap().to_string()).collect::<Vec<_>>().join(":");
+        let pin = |f: &str| Pinned { sha256: f.replace(':', "").to_ascii_lowercase(), provider: std::sync::Arc::new(rustls::crypto::ring::default_provider()) };
+        let check = |p: Pinned| p.verify_server_cert(&der, &[], &"x.example".try_into().unwrap(), &[], rustls::pki_types::UnixTime::now()).is_ok();
+        assert!(check(pin(&fp)));
+        assert!(!check(pin("")) && !check(pin(&fp.replace(&fp[..2], "00"))));
+        assert!(pinned_tls(&fp).is_ok());
     }
 }

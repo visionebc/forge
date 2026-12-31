@@ -18,6 +18,28 @@ pub fn list_docs(dir: &Path) -> Vec<Value> {
             Some(json!({"slug": slug, "title": title, "group": group, "bytes": txt.len()}))
         }).collect();
     out.sort_by(|a, b| (a["group"].as_str(), a["slug"].as_str()).cmp(&(b["group"].as_str(), b["slug"].as_str())));
+    for d in &mut out { // "6 · AI": the prefix only orders the list
+        if let Some((_, name)) = d["group"].as_str().and_then(|g| g.split_once(" · ")) { d["group"] = json!(name.to_string()); }
+    }
+    out
+}
+
+/// The "i" of every screen: template file -> article of the user manual that explains it, and what the screen is for.
+/// An article (`docs/MANUAL_*.md`) names its screens in its header: `<!-- screen: cves.html -->` takes its first paragraph,
+/// `<!-- screen: cve.html · Title · Text -->` carries its own words.
+pub fn screens(dir: &Path) -> std::collections::HashMap<String, Value> {
+    let mut out = std::collections::HashMap::new();
+    for d in list_docs(dir) {
+        let slug = d["slug"].as_str().unwrap_or_default();
+        if !slug.starts_with("MANUAL_") { continue; }
+        let md = std::fs::read_to_string(dir.join(format!("{slug}.md"))).unwrap_or_default();
+        let first = md.lines().skip_while(|l| !l.starts_with("# ")).skip(1).find(|l| !l.trim().is_empty()).unwrap_or_default();
+        for s in md.lines().filter_map(|l| l.strip_prefix("<!-- screen: ")?.strip_suffix(" -->")) {
+            let mut p = s.splitn(3, " · ");
+            let (file, title, text) = (p.next().unwrap_or_default(), p.next(), p.next());
+            out.insert(file.to_string(), json!({"slug": slug, "title": title.or(d["title"].as_str()), "text": text.unwrap_or(first)}));
+        }
+    }
     out
 }
 
@@ -25,8 +47,14 @@ pub fn safe_slug(s: &str) -> bool {
     !s.is_empty() && s.len() < 100 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// Web, mail and relative addresses only: a scheme such as `javascript:` becomes "#".
+fn safe_url(u: pulldown_cmark::CowStr<'_>) -> pulldown_cmark::CowStr<'_> {
+    let scheme = u.split(['/', '?', '#']).next().unwrap_or("").split_once(':').map(|(s, _)| s.trim().to_ascii_lowercase());
+    if scheme.is_none_or(|s| ["http", "https", "mailto"].contains(&s.as_str())) { u } else { "#".into() }
+}
+
 pub fn render_markdown(md: &str) -> String {
-    let md: String = md.lines().filter(|l| !l.starts_with("<!-- group:")).collect::<Vec<_>>().join("\n");
+    let md: String = md.lines().filter(|l| !l.starts_with("<!-- group:") && !l.starts_with("<!-- screen:")).collect::<Vec<_>>().join("\n");
     let md = md.as_str();
     use pulldown_cmark::{html, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
     let mut opts = Options::empty();
@@ -40,6 +68,8 @@ pub fn render_markdown(md: &str) -> String {
         Event::End(TagEnd::CodeBlock) if in_mermaid => { in_mermaid = false; Event::Html("</pre>".into()) }
         Event::Text(t) if in_mermaid => Event::Html(crate::state::html_escape(&t).into()),
         Event::Html(h) | Event::InlineHtml(h) => Event::Text(h),
+        Event::Start(Tag::Link { link_type, dest_url, title, id }) => Event::Start(Tag::Link { link_type, dest_url: safe_url(dest_url), title, id }),
+        Event::Start(Tag::Image { link_type, dest_url, title, id }) => Event::Start(Tag::Image { link_type, dest_url: safe_url(dest_url), title, id }),
         e => e,
     });
     let mut out = String::new();
@@ -177,8 +207,53 @@ mod tests {
     fn markdown_escapes_raw_html_and_keeps_mermaid() {
         let h = render_markdown("# T\n<script>x</script>\n\n```mermaid\ngraph TD; A-->B\n```\n");
         assert!(!h.contains("<script>"));
+        let l = render_markdown("[a](JavaScript:alert(1)) [b](/docs/x) [c](https://e.example/a:b) [d](page#a:b) ![e](data:text/html,x)");
+        assert!(!l.to_lowercase().contains("javascript:") && !l.contains("data:") && l.contains("href=\"/docs/x\"") && l.contains("https://e.example/a:b") && l.contains("page#a:b"), "{l}");
         assert!(h.contains("<pre class=\"mermaid\">"));
         assert!(h.contains("A--&gt;B"));
+    }
+    /// Mermaid ends a sequence message at ";" and a state name at "::", and then draws an error instead of the diagram.
+    #[test]
+    fn document_diagrams_avoid_known_syntax_traps() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
+        let mut n = 0;
+        for d in list_docs(&dir) {
+            let md = std::fs::read_to_string(dir.join(format!("{}.md", d["slug"].as_str().unwrap()))).unwrap();
+            for g in md.split("```mermaid\n").skip(1).map(|g| g.split("\n```").next().unwrap()) {
+                n += 1;
+                assert!(!(g.starts_with("sequenceDiagram") && g.contains(';')), "{}: ';' in a sequence diagram", d["slug"]);
+                assert!(!(g.starts_with("stateDiagram") && g.contains("::")), "{}: '::' in a state diagram", d["slug"]);
+            }
+        }
+        assert!(n > 0);
+    }
+    /// Every screen has its "i", every article is in the menu, and every picture and link of the manual exists.
+    #[test]
+    fn the_manual_covers_every_screen() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let (docs, tpl) = (root.join("docs"), root.join("templates"));
+        let have = screens(&docs);
+        let pages = std::fs::read_dir(&tpl).unwrap().map(|e| (String::new(), e)).chain(std::fs::read_dir(tpl.join("settings")).unwrap().map(|e| ("settings/".to_string(), e)));
+        for (dir, e) in pages {
+            let name = format!("{dir}{}", e.unwrap().file_name().to_string_lossy());
+            let Ok(t) = std::fs::read_to_string(tpl.join(&name)) else { continue };
+            if name.contains("/_") || !(t.starts_with("{% extends \"base.html\"") || t.starts_with("{% extends \"settings/_base.html\"")) || name == "docs_ref.html" { continue; }
+            let h = have.get(&name).unwrap_or_else(|| panic!("{name} has no article in the manual"));
+            assert!(h["text"].as_str().is_some_and(|x| (40..420).contains(&x.len()) && !x.contains(['*', '`', '['])), "{name}: the text of its i must be short and plain: {}", h["text"]);
+        }
+        for s in have.keys() { assert!(tpl.join(s).is_file(), "the manual names a screen that does not exist: {s}"); }
+        let menu = std::fs::read_to_string(tpl.join("devdocs/_base.html")).unwrap();
+        let re = Regex::new(r"\]\(([^)#\s]+)").unwrap();
+        for d in list_docs(&docs) {
+            let slug = d["slug"].as_str().unwrap();
+            if !slug.starts_with("MANUAL_") { continue; }
+            assert!(menu.contains(&format!("\"/docs/{slug}\"")), "{slug} is not in the menu");
+            for c in re.captures_iter(&std::fs::read_to_string(docs.join(format!("{slug}.md"))).unwrap()) {
+                let l = &c[1];
+                if l.starts_with("http") || l.starts_with('/') { continue; }
+                assert!(docs.join(l).is_file() || docs.join(format!("{l}.md")).is_file(), "{slug}: {l} does not exist");
+            }
+        }
     }
     #[test]
     fn slug_safety() {

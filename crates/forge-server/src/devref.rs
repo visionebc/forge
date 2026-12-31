@@ -695,40 +695,60 @@ pub fn fn_url(id: &str) -> String { format!("/docs/dev/fn?id={}", crate::state::
 
 /// Call graph (callers -> f -> callees) as Mermaid.
 pub fn fn_graph(a: &Analysis, f: &Func) -> String {
-    let mut s = String::from("graph LR\n");
+    let mut s = String::from("flowchart LR\n");
     let label = |id: &str| a.get(id).map(|x| x.name.clone()).unwrap_or_else(|| id.to_string());
-    s += &format!("  {}[\"{}\"]:::me\n", mid(&f.id), f.name);
-    for c in f.called_by.iter().take(15) { s += &format!("  {}[\"{}\"] --> {}\n", mid(c), label(c), mid(&f.id)); }
-    for c in f.calls.iter().take(20) { s += &format!("  {} --> {}[\"{}\"]\n", mid(&f.id), mid(c), label(c)); }
-    s += "  classDef me stroke-width:3px\n";
+    s += &format!("  {}[\"{}\"]:::app\n", mid(&f.id), f.name);
+    for c in f.called_by.iter().take(15) { s += &format!("  {}[\"{}\"]:::ext --> {}\n", mid(c), label(c), mid(&f.id)); }
+    for c in f.calls.iter().take(20) { s += &format!("  {} --> {}[\"{}\"]:::data\n", mid(&f.id), mid(c), label(c)); }
     s
 }
 
-pub fn module_graph(a: &Analysis) -> String {
-    let mut s = String::from("graph LR\n");
-    for m in &a.modules {
-        if m.file.ends_with("http_tests.rs") { continue; }
-        s += &format!("  {}[\"{}\"]\n", mid(&m.name), m.name);
-        for d in &m.depends_on { s += &format!("  {} --> {}\n", mid(&m.name), mid(d)); }
+/// Everything `from` reaches, level by level. Stops before a level that would pass `CHAIN_MAX` functions:
+/// a drawing with hundreds of boxes cannot be read. Returns the graph and the levels drawn.
+pub fn chain_graph(a: &Analysis, from: &Func) -> (String, usize) {
+    const CHAIN_MAX: usize = 45;
+    let mut s = format!("flowchart LR\n  {}[\"{}\"]:::app\n", mid(&from.id), from.name);
+    let mut seen = std::collections::BTreeSet::from([from.id.clone()]);
+    let (mut level, mut depth) = (vec![from.id.clone()], 0);
+    while depth < 4 {
+        let edges: Vec<(&String, &Func)> = level.iter().filter_map(|x| a.get(x)).flat_map(|x| x.calls.iter().filter_map(move |c| Some((&x.id, a.get(c)?)))).collect();
+        let next: std::collections::BTreeSet<String> = edges.iter().map(|(_, t)| t.id.clone()).filter(|i| !seen.contains(i)).collect();
+        if edges.is_empty() || (depth > 0 && seen.len() + next.len() > CHAIN_MAX) { break; }
+        for (x, t) in edges { s += &format!("  {} --> {}[\"{}\"]\n", mid(x), mid(&t.id), t.name); }
+        seen.extend(next.iter().cloned());
+        level = next.into_iter().collect();
+        depth += 1;
     }
-    s
+    (s, depth)
 }
 
-pub fn er_diagram(cols: &[Value], fks: &[Value]) -> String {
-    let mut s = String::from("erDiagram\n");
-    let mut by: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
-    for c in cols { by.entry(c["table_name"].as_str().unwrap_or("").to_string()).or_default().push(c); }
-    for (t, cs) in &by {
-        s += &format!("  {t} {{\n");
-        for c in cs {
-            let ty = mid(c["data_type"].as_str().unwrap_or("x").split_whitespace().next().unwrap_or("x"));
-            let k = if c["pk"].as_bool().unwrap_or(false) { " PK" } else if c["fk"].as_bool().unwrap_or(false) { " FK" } else { "" };
-            s += &format!("    {ty} {}{k}\n", mid(c["column_name"].as_str().unwrap_or("")));
-        }
-        s += "  }\n";
+/// Module dependencies without the hubs: a module used by `HUB` others or more only adds lines, so it is
+/// returned apart, by name. The table on the page has every dependency.
+pub fn module_graph(a: &Analysis) -> (String, Vec<String>) {
+    const HUB: usize = 5;
+    let mods: Vec<_> = a.modules.iter().filter(|m| !m.file.ends_with("_tests.rs") && m.depends_on.len() + m.used_by.len() > 0).collect();
+    let used = |n: &str| mods.iter().filter(|m| m.depends_on.iter().any(|d| d == n)).count();
+    let hubs: Vec<String> = mods.iter().filter(|m| used(&m.name) >= HUB).map(|m| m.name.clone()).collect();
+    let (mut s, mut linked) = (String::new(), std::collections::BTreeSet::new());
+    for m in mods.iter().filter(|m| !hubs.contains(&m.name)) {
+        for d in m.depends_on.iter().filter(|d| !hubs.contains(d)) { s += &format!("  {} --> {}\n", mid(&m.name), mid(d)); linked.insert(m.name.as_str()); linked.insert(d.as_str()); }
     }
-    for f in fks { s += &format!("  {} }}o--|| {} : \"{}\"\n", f["table"].as_str().unwrap_or(""), f["ref_table"].as_str().unwrap_or(""), f["column"].as_str().unwrap_or("")); }
-    s
+    let nodes: String = linked.iter().map(|n| { let (krate, name) = n.split_once('/').unwrap_or(("", n)); format!("  {}[\"{name}\"]:::{}\n", mid(n), if krate == "forge-core" { "data" } else { "app" }) }).collect();
+    (format!("flowchart LR\n{nodes}{s}"), hubs)
+}
+
+/// Tables and the columns that link them. Returns the drawing and the tables without a link. Links to `users`
+/// (created_by, owner_id… in most tables) are left out: with them, and every column, it was 11,000 px wide.
+pub fn er_diagram(cols: &[Value], fks: &[Value]) -> (String, Vec<String>) {
+    let name = |f: &Value, k: &str| f[k].as_str().unwrap_or("").to_string();
+    let mut s = String::from("erDiagram\n  direction LR\n");
+    let mut linked = std::collections::BTreeSet::new();
+    for f in fks.iter().filter(|f| f["ref_table"] != "users") {
+        s += &format!("  {} ||--o{{ {} : \"{}\"\n", name(f, "ref_table"), name(f, "table"), name(f, "column"));
+        linked.insert(name(f, "ref_table")); linked.insert(name(f, "table"));
+    }
+    let alone: std::collections::BTreeSet<String> = cols.iter().map(|c| name(c, "table_name")).filter(|t| !linked.contains(t)).collect();
+    (s, alone.into_iter().collect())
 }
 
 /// Audit heuristics (each finding says it is a heuristic and carries evidence).
@@ -847,6 +867,15 @@ mod tests {
         assert_eq!(module_of("crates/forge-server/src/web/pages.rs"), ("forge-server".into(), "web::pages".into()));
     }
     #[test]
+    fn er_diagram_leaves_out_links_to_users() {
+        use serde_json::json;
+        let cols = [json!({"table_name": "cves"}), json!({"table_name": "cve_raw"}), json!({"table_name": "jobs"})];
+        let fks = [json!({"table": "cve_raw", "column": "cve_id", "ref_table": "cves"}), json!({"table": "jobs", "column": "owner", "ref_table": "users"})];
+        let (g, alone) = er_diagram(&cols, &fks);
+        assert!(g.contains("cves ||--o{ cve_raw : \"cve_id\"") && !g.contains("users"));
+        assert_eq!(alone, ["jobs"]);
+    }
+    #[test]
     fn analyses_this_repository() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let a = build(&root, Path::new("/nonexistent"), "t".into());
@@ -856,6 +885,10 @@ mod tests {
         assert!(a.endpoints.iter().any(|e| e.path == "/settings/users" && e.method == "POST" && e.handler_id.as_deref() == Some(f.id.as_str())));
         assert!(a.funcs.iter().any(|t| t.test_attr.is_some() && t.name == "settings_users_and_permissions"));
         assert!(f.tests_direct.iter().any(|t| t.ends_with("settings_users_and_permissions")), "HTTP test reaches the handler");
+        let (chain, depth) = chain_graph(&a, f);
+        assert!(depth >= 1 && chain.contains("[\"admin_post\"]") && chain.matches("-->").count() < 400, "{depth}");
+        let (mods, hubs) = module_graph(&a);
+        assert!(hubs.iter().any(|h| h == "forge-server/state") && !mods.contains("forge_server_state") && mods.contains("-->"));
         assert!(!f.tests_direct.iter().any(|t| t.ends_with("analyses_this_repository")), "a path literal in a non-HTTP test is not an endpoint hit");
     }
 }

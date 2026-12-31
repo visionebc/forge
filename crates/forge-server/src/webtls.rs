@@ -107,6 +107,8 @@ server {{
     add_header Strict-Transport-Security \"max-age=31536000\" always;
     location /static/ {{ alias {static}/; expires 1h; add_header X-Content-Type-Options nosniff always; }}
     location = /settings/update/upload {{ client_max_body_size 128m; proxy_pass http://{up}; proxy_http_version 1.1; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-Proto https; proxy_read_timeout 300s; }}
+    location = /ares/captures/upload {{ client_max_body_size 101m; proxy_pass http://{up}; proxy_http_version 1.1; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-Proto https; proxy_read_timeout 300s; }}
+    location = /api/v1/range/runner/results {{ client_max_body_size 33m; proxy_pass http://{up}; proxy_http_version 1.1; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-Proto https; proxy_read_timeout 300s; }}
     location / {{ proxy_pass http://{up}; proxy_http_version 1.1; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto https; proxy_read_timeout 300s; }}
 }}
 ", static = cfg.static_dir.display().to_string().trim_end_matches('/'))

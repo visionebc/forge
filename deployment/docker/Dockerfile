@@ -13,7 +13,18 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY migrations migrations
-RUN cargo build --release --locked && strip -o /forge target/release/forge
+RUN cargo build --release --locked && strip -o /forge target/release/forge && strip -o /forge-runner target/release/forge-runner
+
+# ARES runner (docker build --target runner): it runs on another machine and holds no FORGE data.
+# Chromium is the ordinary visitor of the bot tests.
+FROM debian:bookworm-slim AS runner
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates chromium libpcre2-8-0 \
+ && rm -rf /var/lib/apt/lists/* && useradd -u 1091 -d /tmp -s /usr/sbin/nologin runner
+COPY --from=build /forge-runner /usr/local/bin/forge-runner
+ENV HOME=/tmp ARES_CHROMIUM_NO_SANDBOX=1
+USER 1091
+ENTRYPOINT ["forge-runner"]
+CMD ["run"]
 
 FROM debian:bookworm-slim
 # curl = PoC requests, openssl/bash = TLS pinning, postgresql-client-15 = backups (same major as the database).

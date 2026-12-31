@@ -1,6 +1,7 @@
 //! Persisted job queue + scheduler. Jobs live in PostgreSQL, are claimed with
 //! `FOR UPDATE SKIP LOCKED`, retried with exponential back-off and recovered
-//! after a restart (rows left 'running' by a crash go back to 'queued').
+//! after a restart (rows left 'running' by a crash go back to 'queued') — except the jobs that send
+//! test traffic, which run once: neither a restart nor a failure sends it again.
 
 use crate::state::AppState;
 use anyhow::Result;
@@ -22,14 +23,17 @@ pub async fn enqueue_once(st: &AppState, kind: &str, payload: Value) -> Result<O
     if busy { Ok(None) } else { Ok(Some(enqueue(st, kind, payload).await?)) }
 }
 
-async fn dispatch(st: &AppState, kind: &str, payload: &Value) -> Result<()> {
+/// Jobs that send test traffic to a target.
+const SENDS_TRAFFIC: [&str; 2] = ["fuzz_run", "poc_send"];
+
+async fn dispatch(st: &AppState, kind: &str, payload: &Value, more_attempts: bool) -> Result<()> {
     match kind {
         "kev_sync" => crate::cve::kev_sync(st).await,
         "epss_sync" => crate::cve::epss_sync(st).await,
         "nvd_fetch" => crate::cve::nvd_fetch(st, payload["cve"].as_str().unwrap_or_default()).await,
         "nvd_enrich" => crate::cve::nvd_enrich(st, payload["limit"].as_i64().unwrap_or(40)).await,
         "validate" => crate::lab::run(st, payload["run_id"].as_str().unwrap_or_default()).await,
-        "ai_task" => crate::ai::run_task(st, payload["task_id"].as_str().unwrap_or_default()).await,
+        "ai_task" => crate::ai::run_task(st, payload["task_id"].as_str().unwrap_or_default(), more_attempts).await,
         "ai_chat" => crate::chat::reply(st, payload["message_id"].as_i64().unwrap_or_default()).await,
         "knowledge_index" => crate::knowledge::index(st).await,
         "fortiweb_probe" => crate::fortiweb::probe(st).await,
@@ -38,6 +42,7 @@ async fn dispatch(st: &AppState, kind: &str, payload: &Value) -> Result<()> {
         "fuzz_run" => crate::fuzz::run(st, payload["run_id"].as_str().unwrap_or_default()).await,
         "poc_send" => crate::poc::send(st, payload["run_id"].as_str().unwrap_or_default()).await,
         "poc_check" => crate::poc::check(st, payload["run_id"].as_str().unwrap_or_default()).await,
+        "ares_judge" => crate::ares::judge(st, payload["run_id"].as_str().unwrap_or_default()).await,
         other => anyhow::bail!("unknown job kind {other}"),
     }
 }
@@ -59,7 +64,8 @@ async fn worker(st: AppState, n: usize) {
             continue;
         };
         tracing::info!(job = id, kind = %kind, worker = n, attempt = attempts, "job start");
-        let res = crate::trace::JOB.scope(id, dispatch(&st, &kind, &payload)).await;
+        let more_attempts = attempts < max;
+        let res = crate::trace::JOB.scope(id, dispatch(&st, &kind, &payload, more_attempts)).await;
         match res {
             Ok(()) => {
                 sqlx::query("UPDATE jobs SET status='done', last_error='', finished_at=now(), updated_at=now() WHERE id=$1").bind(id).execute(&st.db).await.ok();
@@ -67,7 +73,7 @@ async fn worker(st: AppState, n: usize) {
             }
             Err(e) => {
                 let msg = forge_core::redact::redact(&format!("{e:#}")).0;
-                let again = retryable(&e) && attempts < max;
+                let again = retryable(&e) && attempts < max && !SENDS_TRAFFIC.contains(&kind.as_str());
                 let backoff = 10i32 * 2i32.pow(attempts.clamp(0, 6) as u32);
                 sqlx::query("UPDATE jobs SET status=$2, last_error=$3, run_after=now() + make_interval(secs => $4), finished_at=now(), updated_at=now() WHERE id=$1")
                     .bind(id).bind(if again { "queued" } else { "failed" }).bind(&msg).bind(backoff as f64).execute(&st.db).await.ok();
@@ -113,7 +119,20 @@ async fn tick(st: &AppState) -> Result<()> {
     Ok(())
 }
 
-pub async fn start(st: AppState) -> Result<()> {
+/// After a restart: put interrupted work back in the queue, and end the tests instead of sending them again.
+pub async fn recover(st: &AppState) -> Result<()> {
+    let cut: Vec<(String, Value)> = sqlx::query_as("UPDATE jobs SET status='cancelled', last_error='FORGE restarted: a test never starts again on its own', finished_at=now(), updated_at=now()
+        WHERE kind = ANY($1) AND status IN ('queued','running') RETURNING kind, payload").bind(&SENDS_TRAFFIC[..]).fetch_all(&st.db).await?;
+    for (kind, payload) in cut {
+        let Ok(id) = uuid::Uuid::parse_str(payload["run_id"].as_str().unwrap_or_default()) else { continue };
+        tracing::warn!(kind = %kind, run = %id, "test ended by a restart");
+        if kind == "poc_send" {
+            crate::poc::fail(st, id, "FORGE restarted while the requests were being sent; start a new PoC").await?;
+        } else {
+            crate::fuzz::end(st, id, "FORGE restarted during the run; start a new one to repeat it").await?;
+        }
+    }
+    crate::ares::recover(st).await?;
     let n = sqlx::query("UPDATE jobs SET status='queued', updated_at=now() WHERE status='running'").execute(&st.db).await?.rows_affected();
     sqlx::query("UPDATE ai_tasks SET status='queued' WHERE status='running'").execute(&st.db).await?;
     sqlx::query("UPDATE validation_runs SET status='queued' WHERE status='running'").execute(&st.db).await?;
@@ -122,9 +141,15 @@ pub async fn start(st: AppState) -> Result<()> {
     if n > 0 {
         tracing::warn!(recovered = n, "re-queued jobs interrupted by a restart");
     }
+    Ok(())
+}
+
+pub async fn start(st: AppState) -> Result<()> {
+    recover(&st).await?;
     for i in 0..3 {
         tokio::spawn(worker(st.clone(), i));
     }
+    tokio::spawn(crate::ares::watch(st.clone()));
     tokio::spawn(scheduler(st));
     Ok(())
 }

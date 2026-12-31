@@ -309,6 +309,13 @@ pub async fn context(st: &AppState, subject_type: &str, subject_id: &str) -> Res
             }
             json!({"signature": sig, "validation_runs": runs, "compatibility": compat, "renderings": renderings})
         }
+        // What the agent may read of a test: the plan, the verdict (already given by the rule) and each request. It explains; it decides nothing.
+        "range_run" => {
+            let id = Uuid::parse_str(subject_id)?;
+            let run = one("SELECT row_to_json(r) FROM (SELECT n, status, verdict, reason, risk, regression, plan, summary, device, log_error FROM range_runs WHERE id=$1) r").bind(id).fetch_optional(db).await?.context("fatal: test not found")?;
+            let results = one("SELECT coalesce(json_agg(x),'[]') FROM (SELECT scenario, technique, name, attack, code, arrived, outcome, request FROM range_results WHERE run_id=$1 ORDER BY (outcome IN ('missed','detected','false_positive')) DESC, n LIMIT 60) x").bind(id).fetch_one(db).await?;
+            json!({"run": run, "results": results})
+        }
         other => bail!("fatal: unsupported subject type {other}"),
     })
 }
@@ -345,7 +352,12 @@ pub fn extract_json(text: &str, want_array: bool) -> Option<Value> {
     serde_json::from_str(&body[s..=e]).ok()
 }
 
-pub async fn run_task(st: &AppState, task_id: &str) -> Result<()> {
+/// Terminal DB status for a task whose run returned an error.
+pub(crate) fn fail_status(fatal: bool, more_attempts: bool) -> &'static str {
+    if fatal || !more_attempts { "failed" } else { "queued" }
+}
+
+pub async fn run_task(st: &AppState, task_id: &str, more_attempts: bool) -> Result<()> {
     let id = Uuid::parse_str(task_id).context("fatal: bad task id")?;
     let (agent_slug, provider_id, subject_type, subject_id, instruction, status): (String, Option<Uuid>, String, String, String, String) =
         sqlx::query_as("SELECT agent_slug, provider_id, subject_type, subject_id, instruction, status FROM ai_tasks WHERE id=$1").bind(id).fetch_one(&st.db).await?;
@@ -392,9 +404,11 @@ pub async fn run_task(st: &AppState, task_id: &str) -> Result<()> {
             },
             _ => (None, json!([])),
         };
-        sqlx::query("UPDATE ai_tasks SET status='succeeded', output=$2, artifact=$3, artifact_issues=$4, prompt_tokens=$5, completion_tokens=$6, duration_ms=$7, context_redactions=$8, finished_at=now() WHERE id=$1")
+        let saved = sqlx::query("UPDATE ai_tasks SET status='succeeded', output=$2, artifact=$3, artifact_issues=$4, prompt_tokens=$5, completion_tokens=$6, duration_ms=$7, context_redactions=$8, finished_at=now() WHERE id=$1 AND status='running'")
             .bind(id).bind(&reply.text).bind(&artifact).bind(&issues).bind(reply.prompt_tokens.map(|x| x as i32)).bind(reply.completion_tokens.map(|x| x as i32)).bind(ms).bind((redactions + r2) as i32)
             .execute(&st.db).await?;
+        // Cancelled while the model was running: leave it cancelled, do not resurrect as succeeded.
+        if saved.rows_affected() == 0 { return Ok(()); }
         sqlx::query("UPDATE ai_providers SET last_ok_at=now() WHERE id=$1").bind(p.id).execute(&st.db).await?;
         crate::audit::log(&st.db, None, "ai", "ai.task.succeeded", "ai_task", &id.to_string(), json!({"agent": a.slug, "provider": p.name, "model": p.model, "ms": ms, "prompt_tokens": reply.prompt_tokens, "completion_tokens": reply.completion_tokens, "redactions": redactions + r2})).await?;
         Ok(())
@@ -402,8 +416,10 @@ pub async fn run_task(st: &AppState, task_id: &str) -> Result<()> {
     if let Err(e) = &res {
         let m = redact(&format!("{e:#}")).0;
         let fatal = m.starts_with("fatal:");
-        sqlx::query("UPDATE ai_tasks SET status=$2, error=$3, finished_at=CASE WHEN $2='failed' THEN now() END WHERE id=$1")
-            .bind(id).bind(if fatal { "failed" } else { "queued" }).bind(&m).execute(&st.db).await?;
+        // Retryable error but no attempt left: the job becomes 'failed', so the task must too (not left 'queued').
+        let next = fail_status(fatal, more_attempts);
+        sqlx::query("UPDATE ai_tasks SET status=$2, error=$3, finished_at=CASE WHEN $2='failed' THEN now() END WHERE id=$1 AND status='running'")
+            .bind(id).bind(next).bind(&m).execute(&st.db).await?;
     }
     res
 }
@@ -480,5 +496,16 @@ mod tests {
     fn tests_validation() {
         assert!(validate_tests(&json!([{"name": "a", "kind": "positive", "method": "GET", "path": "/x", "expect_block": true}])).is_empty());
         assert!(!validate_tests(&json!([{"name": "a", "kind": "bogus", "method": "get", "path": "x"}])).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod fail_status_tests {
+    use super::fail_status;
+    #[test]
+    fn terminal_status_of_a_failed_run() {
+        assert_eq!(fail_status(true, true), "failed");   // fatal never retries
+        assert_eq!(fail_status(false, true), "queued");  // retryable, attempts left
+        assert_eq!(fail_status(false, false), "failed"); // retryable but last attempt
     }
 }

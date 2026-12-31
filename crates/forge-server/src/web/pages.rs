@@ -1,5 +1,5 @@
 use crate::auth::{self, User};
-use crate::state::{shown, field, flash, keep_qs, list, render, set_setting, setting, to, uuid, AppError, AppState, Form, R};
+use crate::state::{shown, field, flash, keep_qs, list, notice, render, set_setting, setting, to, uuid, AppError, AppState, Form, R};
 use crate::{ai, audit, docs, jobs, satom};
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
@@ -51,8 +51,8 @@ async fn login_outcome(st: &AppState, jar: CookieJar, username: &str, ip: Option
         }
         Err(d) => {
             audit::log(&st.db, None, "user", "auth.login_failed", "user", &uname, json!({"reason": d.reason, "ip": ip})).await?;
-            let back = if action == "auth.password_changed_due" { format!("/login/password?u={}&", crate::state::urlenc(&uname)) } else { "/login?".to_string() };
-            Ok(to(&format!("{back}err={}", crate::state::urlenc(d.shown))))
+            let back = if action == "auth.password_changed_due" { format!("/login/password?u={}", crate::state::urlenc(&uname)) } else { "/login".to_string() };
+            Ok(to(&notice(&back, "err", d.shown)))
         }
     }
 }
@@ -65,7 +65,7 @@ pub async fn login_password_form(State(st): State<AppState>, Query(q): Query<For
 pub async fn login_password(State(st): State<AppState>, jar: CookieJar, headers: HeaderMap, AxForm(f): AxForm<Form>) -> R {
     let ip = crate::mfa::client_ip(&headers);
     if field(&f, "new") != field(&f, "confirm") {
-        return Ok(to(&format!("/login/password?u={}&err={}", crate::state::urlenc(field(&f, "username")), crate::state::urlenc("the two new passwords differ"))));
+        return Ok(to(&notice(&format!("/login/password?u={}", crate::state::urlenc(field(&f, "username"))), "err", "the two new passwords differ")));
     }
     let r = auth::change_due(&st, field(&f, "username"), field(&f, "current"), field(&f, "new"), field(&f, "code"), ip).await;
     login_outcome(&st, jar, field(&f, "username"), ip, r, "auth.password_changed_due").await
@@ -87,7 +87,7 @@ pub async fn login_code(State(st): State<AppState>, jar: CookieJar, headers: Hea
         Err(m) => {
             audit::log(&st.db, None, "user", "auth.2fa_failed", "user", &pending, json!({"reason": m, "ip": ip})).await?;
             let back = if auth::pending_user(&st, &jar).await.is_some() { "/login/2fa" } else { "/login" };
-            Ok(to(&format!("{back}?err={}", crate::state::urlenc(m))))
+            Ok(to(&notice(back, "err", m)))
         }
     }
 }
@@ -109,7 +109,10 @@ pub async fn password_change(State(st): State<AppState>, jar: CookieJar, AxForm(
     if let Err(m) = crate::policy::validate(&st.db, &p, Some(u.id), &u.username, &display, field(&f, "new")).await { return Ok(flash("/account", &m)); }
     crate::policy::set_password(&st.db, &p, u.id, field(&f, "new"), false).await?;
     sqlx::query("DELETE FROM sessions WHERE user_id=$1").bind(u.id).execute(&st.db).await?;
-    audit::log(&st.db, Some(u.id), "user", "auth.password_changed", "user", &u.username, json!({})).await?;
+    let keys = if field(&f, "revoke_keys") == "on" {
+        sqlx::query("UPDATE api_tokens SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL").bind(u.id).execute(&st.db).await?.rows_affected()
+    } else { 0 };
+    audit::log(&st.db, Some(u.id), "user", "auth.password_changed", "user", &u.username, json!({"api_keys_revoked": keys})).await?;
     Ok(to("/login"))
 }
 
@@ -184,8 +187,11 @@ pub async fn cve(State(st): State<AppState>, jar: CookieJar, Path(id): Path<Stri
     let tasks = ai_tasks_for(&st, "cve", &id).await?;
     let raw: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar("SELECT fetched_at FROM cve_raw WHERE cve_id=$1 AND source='nvd'").bind(&id).fetch_optional(&st.db).await?;
     let cwes: Vec<String> = serde_json::from_value(row["cwes"].clone()).unwrap_or_default();
-    let suggested: Vec<Value> = forge_core::controls::suggest(&cwes).into_iter().map(crate::controls::view).collect();
-    render(&st, Some(&u), "cve.html", json!({"c": row, "suggested": suggested, "history": hist, "cases": cases, "coverage": cov, "tasks": tasks, "agents": agent_list(), "raw_at": raw, "msg": q.get("msg")}))
+    let ips = crate::ips::for_cve(&st, &id).await?;
+    // Switching on Fortinet's own signature is no answer when no FortiGate has one.
+    let vendor = ips.is_empty() || ips.iter().any(|d| d["state"] != "absent");
+    let suggested: Vec<Value> = forge_core::controls::suggest(&cwes).into_iter().filter(|k| vendor || k.kind != "fgt-ips-vendor").map(crate::controls::view).collect();
+    render(&st, Some(&u), "cve.html", json!({"c": row, "ips": ips, "fortinet": crate::vendor_signatures::for_cve(&st, &id).await?, "suggested": suggested, "history": hist, "cases": cases, "coverage": cov, "tasks": tasks, "agents": agent_list(), "raw_at": raw, "msg": q.get("msg")}))
 }
 
 pub async fn cves_refresh(State(st): State<AppState>, jar: CookieJar, AxForm(f): AxForm<Form>) -> R {
@@ -302,6 +308,7 @@ pub async fn research(State(st): State<AppState>, jar: CookieJar, Path(id): Path
     let tasks = ai_tasks_for(&st, "research", &id.to_string()).await?;
     let (poc_runs, poc_targets) = (crate::poc::runs(&st, id).await?, crate::poc::targets(&st).await?);
     render(&st, Some(&u), "research.html", json!({"r": case, "cves": cves, "notes": notes, "sigs": sigs, "tasks": tasks, "agents": agent_list(), "msg": q.get("msg"),
+        "poc_assets": list(&st.db, "SELECT a.name, a.base_url, d.name AS device FROM range_assets a LEFT JOIN devices d ON d.integration_id=a.integration_id AND d.remote_id=a.appliance WHERE a.enabled AND a.base_url LIKE 'http%' ORDER BY a.name").await?,
         "poc_runs": poc_runs, "poc_targets": poc_targets}))
 }
 
@@ -341,6 +348,7 @@ pub async fn research_note(State(st): State<AppState>, jar: CookieJar, Path(id):
     if body.is_empty() { return Ok(flash(&format!("/research/{id}"), "empty note")); }
     sqlx::query("INSERT INTO research_notes(id,case_id,author_kind,author_user_id,body) VALUES($1,$2,'human',$3,$4)").bind(Uuid::new_v4()).bind(id).bind(u.id).bind(body).execute(&st.db).await?;
     sqlx::query("UPDATE research_cases SET updated_at=now() WHERE id=$1").bind(id).execute(&st.db).await?;
+    audit::log(&st.db, Some(u.id), "user", "research.note", "research_case", &id.to_string(), json!({"chars": body.chars().count()})).await?;
     Ok(to(&format!("/research/{id}")))
 }
 
@@ -478,7 +486,7 @@ pub async fn ai_run(State(st): State<AppState>, jar: CookieJar, AxForm(f): AxFor
     let u = post_guard(&st, &jar, &f).await?;
     u.need("ai.run")?;
     let (t, id) = (field(&f, "subject_type"), field(&f, "subject_id"));
-    let back = match t { "cve" => format!("/cves/{id}"), "research" => format!("/research/{id}"), "signature" => format!("/signatures/{id}"), _ => return Err(AppError::bad("bad subject")) };
+    let back = match t { "cve" => format!("/cves/{id}"), "research" => format!("/research/{id}"), "signature" => format!("/signatures/{id}"), "range_run" => format!("/ares/runs/{id}"), _ => return Err(AppError::bad("bad subject")) };
     let provider = Uuid::parse_str(field(&f, "provider_id")).ok();
     match ai::create_task(&st, field(&f, "agent"), t, id, field(&f, "instruction").trim(), u.id, provider, None).await {
         Ok(tid) => Ok(to(&format!("/ai/tasks/{tid}"))),
@@ -630,7 +638,7 @@ pub async fn satom_confirm(State(st): State<AppState>, jar: CookieJar, AxForm(f)
     if exp.map(|e| e < chrono::Utc::now()).unwrap_or(true) { return Ok(flash("/settings/integrations", "pairing request expired (10 min) — inspect again")); }
     let token = st.sbox.open_string(&base64::Engine::decode(&base64::engine::general_purpose::STANDARD, p["token_enc"].as_str().unwrap_or(""))?)?;
     // Re-verify the certificate between inspect and confirm.
-    let live = crate::fortiweb::tls_fingerprint(p["host"].as_str().unwrap_or(""), 443).await?;
+    let live = crate::fortiweb::tls_fingerprint(p["host"].as_str().unwrap_or(""), satom::port_of(p["base_url"].as_str().unwrap_or(""))).await?;
     if live != p["fingerprint"].as_str().unwrap_or("") { return Ok(flash("/settings/integrations", "certificate changed since inspection — aborted")); }
     let insp = satom::Inspect { base_url: p["base_url"].as_str().unwrap_or("").into(), host: p["host"].as_str().unwrap_or("").into(), fingerprint: live, identity: p["identity"].clone() };
     satom::confirm(&st, &insp, &token, p["name"].as_str().unwrap_or("SATOM"), u.id).await?;
@@ -733,12 +741,14 @@ pub async fn audit(State(st): State<AppState>, jar: CookieJar, Query(q): Query<F
     let rows: Value = sqlx::query_scalar(&crate::state::list_sql("SELECT a.id, a.at, a.actor_kind, u.username, a.action, a.target_type, a.target_id, a.detail FROM audit_log a LEFT JOIN users u ON u.id=a.actor_user_id
         WHERE ($1='' OR a.action ILIKE '%'||$1||'%' OR a.target_id ILIKE '%'||$1||'%' OR u.username ILIKE '%'||$1||'%') ORDER BY a.id DESC LIMIT 300"))
         .bind(&filter).fetch_one(&st.db).await?;
-    render(&st, Some(&u), "audit.html", json!({"section": "audit", "rows": rows, "q": filter}))
+    render(&st, Some(&u), "audit.html", json!({"section": "audit", "rows": rows, "q": filter, "chain": crate::audit::verify(&st.db).await?}))
 }
 
 pub async fn jobs(State(st): State<AppState>, jar: CookieJar) -> R {
     let u = auth::require(&st, &jar).await?;
-    let rows = list(&st.db, "SELECT id, kind, payload, status, attempts, max_attempts, run_after, last_error, created_at, updated_at FROM jobs ORDER BY id DESC LIMIT 200").await?;
+    // What a job carries and why it failed can name devices and people: administrators only.
+    let cols = if u.is_admin() { "payload, last_error" } else { "NULL AS payload, NULL AS last_error" };
+    let rows = list(&st.db, &format!("SELECT id, kind, status, attempts, max_attempts, run_after, created_at, updated_at, {cols} FROM jobs ORDER BY id DESC LIMIT 200")).await?;
     render(&st, Some(&u), "jobs.html", json!({"rows": rows}))
 }
 

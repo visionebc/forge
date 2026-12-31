@@ -8,4 +8,6 @@ node_modules/
 dist/
 /deployment/docker/secrets/
 /deployment/docker/tls/
+/deployment/docker/updates/
+/deployment/docker/backups/
 ruvector.db

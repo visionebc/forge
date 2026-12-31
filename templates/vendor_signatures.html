@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% set active = "vsigs" %}
+{% block title %}Fortinet signatures{% endblock %}
+{% block content %}
+<h1>Fortinet signatures</h1>
+<p class="muted">The attack signatures your devices already have, made by Fortinet. SATOM reads them from each device and FORGE keeps a copy. Look here before you write a new one.</p>
+{% for e in errors %}<div class="warnbox small">{{ e.name }}: {{ e.signatures_error }}</div>{% endfor %}
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>Device</th><th>Product</th><th>Web signatures</th><th>IPS signatures</th><th>Database</th><th>Read by SATOM</th></tr></thead><tbody>
+{% for d in devices %}<tr><td><a href="/vendor-signatures?f_device={{ d.id }}">{{ d.name }}</a></td><td>{{ m.product(d.kind) }}</td>
+  <td>{{ d.web or "—" }}</td><td>{{ d.ips or "—" }}</td>
+  <td class="small">{% for k, v in d.versions|items %}{% if v %}<span class="nowrap">{{ "IPS" if k == "ips" else "web" }} <span class="mono">{{ v }}</span></span> {% endif %}{% endfor %}{% if d.db_date %}· {{ d.db_date[:10] }}{% elif d.listed %}<span class="badge-f b-warn">never updated</span>{% endif %}{% if d.licensed == false %} <span class="badge-f b-warn">no licence for updates</span>{% endif %}</td>
+  <td class="small">{{ d.read_at|ts if d.read_at else "never" }}{% if d.error %}<div class="muted">{{ d.error }}</div>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6"><div class="f-empty">No device yet. Pair a SATOM in Settings › Integrations.</div></td></tr>{% endfor %}
+</tbody><tfoot><tr><td colspan="6" class="small muted">Total: {{ devices|length }}</td></tr></tfoot></table></div>
+<form method="get" action="/vendor-signatures" role="search" data-autosubmit>
+<p class="muted small">{{ total }} signatures · page {{ page }} of {{ pages if pages > 0 else 1 }}{% if qs %} · <a href="/vendor-signatures">Clear filters</a>{% endif %}</p>
+<div class="f-card f-scroll"><table class="f-table"><thead><tr><th>ID</th><th>Signature</th><th>CVE</th><th>Severity</th><th>Type</th><th>About</th><th>Product</th><th>Devices that have it</th></tr>
+<tr class="f-colf"><th>{{ m.coltext("f_id", "signature id", f.id) }}</th><th>{{ m.coltext("f_name", "name or text", f.name) }}</th><th>{{ m.coltext("f_cve", "CVE id", f.cve) }}</th>
+  <th>{{ m.colsel("f_severity", "severity", [["critical","critical"],["high","high"],["medium","medium"],["low","low"],["info","info"]], f.severity) }}</th>
+  <th>{{ m.colsel("f_family", "type", [["web","web"],["ips","IPS"]], f.family) }}</th><th>{{ m.coltext("f_category", "category, program or protocol", f.category) }}</th>
+  <th>{{ m.colsel("f_kind", "product", [["fortiweb","FortiWeb"],["fortigate","FortiGate"],["fortiadc","FortiADC"]], f.kind) }}</th>
+  <th><select class="form-f" name="f_device" aria-label="Filter by device"><option value="">All</option>{% for d in devices if d.listed %}<option value="{{ d.id }}" {% if f.device == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="mono small">{{ r.sig_id }}</td><td style="min-width:14rem">{% for p in r.name|split(".") %}{{ p }}{% if not loop.last %}.<wbr>{% endif %}{% endfor %}{% if r.description %}<div class="muted small">{{ r.description }}</div>{% endif %}</td>
+  <td class="small">{% for c in r.cves[:3] %}<a class="mono nowrap" href="/cves/{{ c }}">{{ c }}</a> {% else %}—{% endfor %}{% if r.cves|length > 3 %}<span class="muted" title="{{ r.cves[3:]|join(', ') }}">+{{ r.cves|length - 3 }}</span>{% endif %}</td>
+  <td>{{ r.severity or "—" }}</td><td>{{ "IPS" if r.family == "ips" else "web" }}{% if r.action %}<div class="muted small">{{ r.action }}{{ ", off by default" if not r.enabled }}</div>{% endif %}</td>
+  <td class="small">{{ r.category or r.application or "—" }}{% if r.service %}<div class="muted">{{ r.service }}</div>{% endif %}</td><td>{{ m.product(r.kind) }}</td><td class="small">{{ r.devices }}</td></tr>
+{% else %}<tr><td colspan="8"><div class="f-empty">Nothing matches these filters.</div></td></tr>{% endfor %}
+</tbody><tfoot><tr><td colspan="8" class="small muted">Total: {{ total }}</td></tr></tfoot></table>
+<div class="row-f" style="margin-top:.6rem">{% if page > 1 %}<a class="btn-f" href="?{{ qs }}&page={{ page - 1 }}">← Prev</a>{% endif %}{% if page < pages %}<a class="btn-f" href="?{{ qs }}&page={{ page + 1 }}">Next →</a>{% endif %}</div></div>
+</form>
+{% endblock %}

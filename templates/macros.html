@@ -8,6 +8,7 @@
   "accepted": ["b-ok","hand-thumbs-up"], "rejected": ["b-bad","hand-thumbs-down"],
   "connected": ["b-ok","plug"], "degraded": ["b-warn","exclamation-triangle"], "auth_failed": ["b-bad","key"], "trust_error": ["b-bad","shield-exclamation"], "disconnected": ["b-neutral","plug"],
   "open": ["b-info","folder2-open"], "analysis": ["b-info","diagram-3"], "reproduction": ["b-warn","bug"], "mitigation": ["b-brand","shield"], "poc": ["b-warn","bullseye"], "checked": ["b-ok","clipboard2-check"], "closed": ["b-neutral","folder-check"],
+  "awaiting_approval": ["b-warn","person-check"], "collecting": ["b-info","journal-arrow-down"], "stopped": ["b-neutral","stop-circle"], "expired": ["b-neutral","hourglass-bottom"],
   "ready": ["b-info","clipboard-check"], "archived": ["b-neutral","archive"]
 } -%}
 {%- set v = m[s] if s in m else ["b-neutral","circle"] -%}
@@ -77,4 +78,22 @@
   </tbody></table></div>
   {% else %}<p class="muted small">No AI tasks for this record yet.</p>{% endif %}
 </div>
+{%- endmacro %}
+
+{% macro product(k) -%}{{ {"fortiweb": "FortiWeb", "fortigate": "FortiGate", "fortiadc": "FortiADC"}[k] or k }}{%- endmacro %}
+
+{# FortiGate IPS (ips.html, cve.html): what a FortiGate does with a CVE today, and the next step. #}
+{% macro ips_state(s) -%}
+{% if s == "block" %}<span class="badge-f b-ok">IPS: blocks</span>{% elif s == "detect" %}<span class="badge-f b-warn">IDS: only detects</span>{% elif s == "unused" %}<span class="badge-f b-neutral">not in use</span>{% elif s == "absent" %}<span class="badge-f b-bad">no signature</span>{% else %}<span class="badge-f b-neutral">not known</span>{% endif %}
+{%- endmacro %}
+{% macro ips_zones(zones) -%}
+{% for z in zones %}<div><span class="mono">{{ z.network }}</span>{% for g in z.gaps %}<div class="muted"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {{ g }}</div>{% endfor %}</div>{% else %}—{% endfor %}
+{%- endmacro %}
+{% macro ips_next(r, me) -%}
+{% if r.next == "none" %}Nothing. It is covered.
+{% elif r.next == "close_gaps" %}Close what still gets past, in SATOM.
+{% elif r.next in ["block", "apply"] %}{{ "Set it to block: today an attack goes through." if r.next == "block" else "It has the signature, no policy uses it: switch it on." }}{% if 'signatures.edit' in me.perms %} <a href="/signatures/new?kind=fgt-ips-vendor&amp;cve={{ r.cve }}">Prepare the change</a>{% endif %}
+{% elif r.next == "update" %}{{ "Its database is old: update it from FortiGuard, then look again." if r.licensed else "Its database is old and it has no licence to update it: renew it, or write a signature." }}{% if not r.licensed and 'signatures.edit' in me.perms %} <a href="/controls?product=fortigate&amp;cve={{ r.cve }}">Write one</a>{% endif %}
+{% elif r.next == "write" %}Fortinet has no signature for it. If the attack is visible on the network, write one.{% if 'signatures.edit' in me.perms %} <a href="/controls?product=fortigate&amp;cve={{ r.cve }}">Write one</a>{% endif %}
+{% else %}The last reading is too old: read the FortiGate again in SATOM.{% endif %}
 {%- endmacro %}

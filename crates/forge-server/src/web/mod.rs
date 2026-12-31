@@ -1,6 +1,7 @@
 //! HTTP router. Every `.route(` line is one entry in the generated endpoint
 //! inventory (Documentation Center → Endpoints), so keep one route per line.
 
+mod ares;
 mod chat;
 mod devdocs;
 mod identity;
@@ -32,6 +33,39 @@ async fn real_ip_from_proxy_only(State(st): State<AppState>, ConnectInfo(peer): 
     next.run(req).await
 }
 
+/// A message in the query string is shown only with the seal FORGE gave it.
+async fn unsealed_notices(mut req: Request, next: Next) -> Response {
+    let query = req.uri().query().unwrap_or("");
+    if ["msg=", "err="].iter().any(|k| query.starts_with(k) || query.contains(&format!("&{k}"))) {
+        let q: std::collections::HashMap<String, String> = axum::extract::Query::try_from_uri(req.uri()).map(|q| q.0).unwrap_or_default();
+        let text = q.get("msg").or(q.get("err")).map(String::as_str).unwrap_or("");
+        if q.contains_key("msg") && q.contains_key("err") || q.get("seal").map(String::as_str) != Some(crate::state::seal(text).as_str()) {
+            let kept: Vec<&str> = query.split('&').filter(|p| !p.starts_with("msg=") && !p.starts_with("err=")).collect();
+            if let Ok(u) = format!("{}?{}", req.uri().path(), kept.join("&")).parse() { *req.uri_mut() = u; }
+        }
+    }
+    next.run(req).await
+}
+
+/// Another site must not be able to submit a form here, the sign-in form included (it has no session token yet).
+async fn same_site_posts(req: Request, next: Next) -> Response {
+    if req.method() == axum::http::Method::POST && from_another_site(req.headers()) {
+        return axum::response::IntoResponse::into_response((axum::http::StatusCode::FORBIDDEN, "this form was sent from another site"));
+    }
+    next.run(req).await
+}
+
+fn from_another_site(headers: &axum::http::HeaderMap) -> bool {
+    let h = |k: &str| headers.get(k).and_then(|v| v.to_str().ok());
+    let name = |s: &str| s.rsplit_once(':').filter(|(_, p)| p.bytes().all(|b| b.is_ascii_digit())).map_or(s, |(h, _)| h).to_ascii_lowercase();
+    match (h("sec-fetch-site"), h("origin"), h("host")) {
+        (Some(s), _, _) => s == "cross-site",
+        // Plain http, or an old browser: compare names only, a proxy may drop the port.
+        (None, Some(o), Some(me)) => o.split_once("://").is_none_or(|(_, o)| name(o) != name(me)),
+        _ => false, // not a browser
+    }
+}
+
 async fn trusted_proxy(st: &AppState, ip: std::net::IpAddr) -> bool {
     if ip.is_loopback() { return true; }
     // Names are resolved each time: a container gets another address when it is recreated.
@@ -51,6 +85,8 @@ pub fn router(st: AppState) -> Router {
         .route("/login/password", get(pages::login_password_form).post(pages::login_password))
         .route("/logout", post(pages::logout))
         .route("/cves", get(pages::cves))
+        .route("/ips", get(crate::ips::page))
+        .route("/vendor-signatures", get(crate::vendor_signatures::page))
         .route("/cves/refresh", post(pages::cves_refresh))
         .route("/cves/import", post(pages::cve_import))
         .route("/cves/{id}", get(pages::cve))
@@ -131,6 +167,31 @@ pub fn router(st: AppState) -> Router {
         .route("/ai/tasks/{id}", get(pages::ai_task))
         .route("/ai/tasks/{id}/review", post(pages::ai_review))
         .route("/ai/tasks/{id}/cancel", post(pages::ai_cancel))
+        .route("/ares", get(ares::dashboard))
+        .route("/ares/stop-all", post(ares::stop_all))
+        .route("/ares/switch", post(ares::switch))
+        .route("/ares/assets", get(ares::assets).post(ares::asset_create))
+        .route("/ares/assets/new", get(ares::asset_new))
+        .route("/ares/assets/{id}", get(ares::asset).post(ares::asset_update))
+        .route("/ares/assets/{id}/toggle", post(ares::asset_toggle))
+        .route("/ares/new", get(ares::new))
+        .route("/ares/plan", post(ares::preview))
+        .route("/ares/runs", get(ares::runs).post(ares::create))
+        .route("/ares/runs/{id}", get(ares::run))
+        .route("/ares/runs/{id}/decide", post(ares::decide))
+        .route("/ares/runs/{id}/stop", post(ares::stop))
+        .route("/ares/runs/{id}/again", post(ares::again))
+        .route("/ares/runs/{id}/finding", post(ares::finding))
+        .route("/ares/runs/{id}/export/{fmt}", get(ares::export))
+        .route("/ares/compare", get(ares::compare))
+        .route("/ares/report", get(ares::report))
+        .route("/ares/campaigns", get(ares::campaigns).post(ares::campaign_create))
+        .route("/ares/campaigns/{id}", post(ares::campaign_do))
+        .route("/ares/scenarios", get(ares::scenarios))
+        .route("/ares/captures", get(ares::captures))
+        .route("/ares/captures/upload", post(ares::capture_upload).layer(DefaultBodyLimit::max(100 * 1024 * 1024)))
+        .route("/ares/runners", get(ares::runners).post(ares::runner_add))
+        .route("/ares/runners/{id}/toggle", post(ares::runner_toggle))
         .route("/audit", get(|| async { axum::response::Redirect::permanent("/settings/audit") }))
         .route("/jobs", get(pages::jobs))
         .route("/account", get(pages::account))
@@ -144,7 +205,7 @@ pub fn router(st: AppState) -> Router {
         .route("/integrations", get(|| async { axum::response::Redirect::permanent("/settings/integrations") }))
         .route("/settings", get(settings::index))
         .route("/settings/update", get(settings::update_page))
-        .route("/settings/update/upload", post(settings::update_upload).layer(DefaultBodyLimit::max(128 * 1024 * 1024)))
+        .route("/settings/update/upload", post(settings::update_upload))
         .route("/settings/update/apply", post(settings::update_apply))
         .route("/settings/update/delete", post(settings::update_delete))
         .route("/settings/update/status/{id}", get(settings::update_status))
@@ -195,7 +256,8 @@ pub fn router(st: AppState) -> Router {
         .route("/settings/signing", get(settings::signing))
         .route("/settings/signing/rotate", post(settings::signing_rotate))
         .route("/settings/signing/{kid}/revoke", post(settings::signing_revoke))
-        .route("/docs", get(devdocs::home))
+        .route("/docs", get(|| async { axum::response::Redirect::to("/docs/MANUAL_START") }))
+        .route("/docs/dev", get(devdocs::home))
         .route("/docs/search", get(devdocs::search))
         .route("/docs/dev/files", get(devdocs::files))
         .route("/docs/dev/source", get(devdocs::source))
@@ -222,6 +284,8 @@ pub fn router(st: AppState) -> Router {
         .merge(crate::api::router())
         .nest_service("/static", ServeDir::new(static_dir))
         .layer(middleware::from_fn_with_state(st.clone(), real_ip_from_proxy_only))
+        .layer(middleware::from_fn(unsealed_notices))
+        .layer(middleware::from_fn(same_site_posts))
         .layer(DefaultBodyLimit::max(4 * 1024 * 1024))
         .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
         .layer(SetResponseHeaderLayer::overriding(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY")))

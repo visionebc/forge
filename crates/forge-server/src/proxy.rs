@@ -56,13 +56,16 @@ pub async fn active(st: &AppState) -> Option<Uuid> {
     setting(&st.db, "proxy.engagement").await.and_then(|v| v.as_str().and_then(|s| Uuid::parse_str(s).ok()))
 }
 
+/// SQL: the engagement is authorised now. A missing end date counts as expired.
+pub const AUTHORISED: &str = "(authorised AND coalesce(authorised_until > now(), false))";
+
 /// Bind the proxy to an engagement (must be authorised). Clears when `engagement` is None.
 pub async fn set_active(st: &AppState, engagement: Option<Uuid>, user: Uuid) -> Result<()> {
     if let Some(id) = engagement {
-        let ok: Option<bool> = sqlx::query_scalar("SELECT authorised FROM engagements WHERE id=$1 AND status='active'").bind(id).fetch_optional(&st.db).await?;
+        let ok: Option<bool> = sqlx::query_scalar(&format!("SELECT {AUTHORISED} FROM engagements WHERE id=$1 AND status='active'")).bind(id).fetch_optional(&st.db).await?;
         match ok {
             None => anyhow::bail!("engagement not found or not active"),
-            Some(false) => anyhow::bail!("engagement is not authorised: record authorisation first"),
+            Some(false) => anyhow::bail!("engagement is not authorised, or its authorisation expired: record authorisation first"),
             Some(true) => {}
         }
     }
@@ -72,18 +75,18 @@ pub async fn set_active(st: &AppState, engagement: Option<Uuid>, user: Uuid) -> 
     Ok(())
 }
 
-async fn rules(st: &AppState, engagement: Uuid) -> Result<Vec<Rule>> {
+pub async fn rules(st: &AppState, engagement: Uuid) -> Result<Vec<Rule>> {
     let rows: Vec<(String, String, String)> = sqlx::query_as("SELECT kind, host, ports FROM scope_rules WHERE engagement_id=$1").bind(engagement).fetch_all(&st.db).await?;
     Ok(rows.into_iter().filter_map(|(k, host, ports)| Kind::parse(&k).map(|kind| Rule { kind, host, ports })).collect())
 }
 
 /// Decide whether the proxy may send this request. `ip` is empty when the name did not resolve.
-/// The engagement is read every time: closing it or withdrawing its authorisation stops the traffic at once.
+/// The engagement is read every time: closing it, withdrawing its authorisation or reaching its end date stops the traffic at once.
 pub async fn authorize(st: &AppState, host: &str, ip: &str, port: u16) -> Result<(bool, String)> {
     let Some(eng) = active(st).await else {
         return Ok((false, "the proxy is not started: open Manual Lab › Proxy and start a session".into()));
     };
-    let by_name: Option<bool> = sqlx::query_scalar("SELECT scope_by_name FROM engagements WHERE id=$1 AND status='active' AND authorised")
+    let by_name: Option<bool> = sqlx::query_scalar(&format!("SELECT scope_by_name FROM engagements WHERE id=$1 AND status='active' AND {AUTHORISED}"))
         .bind(eng).fetch_optional(&st.db).await?;
     let Some(by_name) = by_name else {
         return Ok((false, "the engagement on the proxy is no longer active and authorised".into()));

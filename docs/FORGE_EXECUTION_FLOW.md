@@ -6,30 +6,28 @@ This page follows the `forge` process from start to stop: startup, the path of o
 ## Diagram F: lifecycle of the process
 
 ```mermaid
-flowchart TD
-  S0([forge args]) --> S1[init JSON tracing<br/>RUST_LOG or info,sqlx=warn]
-  S1 --> S2[Config::load<br/>FORGE_CONFIG or /etc/forge/forge.toml]
-  S2 --> C1{subcommand needs DB?}
-  C1 -->|update-run| UR[update::run_pending as root<br/>no DB connection]
-  C1 -->|docs-inventory / docs-snapshot / update-keygen / update-sign| X1[run and exit]
-  C1 -->|serve, migrate, user-add, lab-fortiweb, provider-add, job| B1[build_state]
-  B1 --> B2[PgPool max 16, acquire timeout 10 s]
-  B2 --> B3[sqlx migrator, set_ignore_missing true, run]
-  B3 --> B4[read secret.key, build SecretBox]
-  B4 --> B5[minijinja env: path loader + filters short, pct, ts, tojson_pretty]
-  B5 --> B6[reqwest client: UA FORGE/version, timeout 120 s]
-  B6 --> B7[seed: upsert ai_agents + builtin capability_profiles]
-  B7 --> C2{serve?}
-  C2 -->|no| X2[run admin subcommand, exit]
-  C2 -->|yes| D1[create update-staging, update-requests, update-status]
-  D1 --> C3{cfg.workers?}
-  C3 -->|true| J0[jobs::start: re-queue running jobs, ai_tasks, validation_runs<br/>spawn 3 workers + scheduler]
-  C3 -->|false| R0
-  J0 --> R0[web::router + TraceLayer]
-  R0 --> R1[bind cfg.bind, axum::serve]
-  R1 --> R2{SIGINT / ctrl_c?}
-  R2 -->|yes| R3[graceful: stop accepting, finish in-flight requests, return]
-  R2 -. SIGTERM from systemctl stop .-> R4[default signal disposition: process ends immediately]
+flowchart TB
+  S0([forge args]) --> S1[Tracing, then Config::load<br/>FORGE_CONFIG or<br/>/etc/forge/forge.toml]
+  S1 --> C1{Needs the<br/>database?}
+  C1 -->|update-run| UR[update::run_pending<br/>as root]
+  C1 -->|docs-* · update-keygen<br/>update-sign| X1([run and exit])
+  C1 -->|the rest| B1
+  subgraph B[build_state]
+    B1[Pool of 16 connections, migrations] --> B2[secret.key, templates, HTTP client, 120 s] --> B3[Seed agents and capability profiles]
+  end
+  B3 --> C2{serve?}
+  C2 -->|no| X2([run and exit])
+  C2 -->|yes| D1[Create update-* directories]
+  D1 -->|workers on| J0[Re-queue interrupted work<br/>3 workers + scheduler]
+  J0 --> R1[Router, bind, axum::serve]
+  D1 -->|workers off| R1
+  R1 -->|SIGINT| R3([Finish open<br/>requests, stop])
+  R1 -.->|SIGTERM| R4([Stop at once])
+  class S0,X1,X2,R3,R4 ext
+  class S1,D1,J0,R1 app
+  class B,B1,B2,B3 data
+  class C1,C2 lab
+  class UR root
 ```
 
 ## 1. Startup
@@ -64,24 +62,23 @@ flowchart TD
 ```mermaid
 sequenceDiagram
   participant B as Browser
-  participant H as Handler (web/*.rs)
+  participant H as Handler<br/>web/*.rs
   participant A as auth.rs
   participant DB as PostgreSQL
-  participant T as minijinja
-  B->>H: POST form (cookie forge_session, field csrf)
-  H->>A: post_guard / admin_post → auth::require
-  A->>DB: sessions JOIN users WHERE sha256(token), not expired, active
+  B->>H: POST form with cookie and csrf
+  H->>A: auth::require
+  A->>DB: session by sha256(token), not expired, active user
   alt no valid session
-    A-->>B: 303 → /login (AppError::login)
+    A-->>B: 303 to /login
   end
-  A->>A: check_csrf (constant-time) → 403 on mismatch
-  H->>A: need(perm) / need_admin()
+  A->>A: check_csrf in constant time, else 403
+  H->>A: need(perm) or need_admin()
   alt missing permission
-    A-->>B: 403 HTML error page "requires the permission …"
+    A-->>B: 403 page naming the permission
   end
   H->>DB: validated writes (sqlx binds)
-  H->>DB: audit::log(...)
-  H-->>B: 303 redirect with ?msg=… (flash) or 200 render(template)
+  H->>DB: audit::log
+  H-->>B: 303 with ?msg=… or 200 with the page (minijinja)
 ```
 
 - **Session lookup.** `auth::current` hashes the cookie value with SHA-256 and joins `sessions` with `users` where `expires_at > now()` and `active`. Permissions are recomputed on every request by `access::effective`, so a permission change applies to the user's next request (`crates/forge-server/src/auth.rs:113-121`).
@@ -100,14 +97,15 @@ sequenceDiagram
 
 `jobs::start` runs once at boot (`crates/forge-server/src/jobs.rs:108-120`):
 
-1. `UPDATE jobs SET status='queued' WHERE status='running'`, and the same for `ai_tasks` and `validation_runs`. Work interrupted by a crash or restart is retried.
-2. Spawns **3** `worker` tasks and **1** `scheduler` task.
+1. `jobs::recover` ends the jobs that send test traffic (`fuzz_run`, `poc_send`), queued or running: the job becomes `cancelled` and its run ends as an error. A test never starts again on its own.
+2. `UPDATE jobs SET status='queued' WHERE status='running'`, and the same for `ai_tasks` and `validation_runs`. Other work interrupted by a crash or restart is retried.
+3. Spawns **3** `worker` tasks and **1** `scheduler` task.
 
 Each worker loops (`crates/forge-server/src/jobs.rs:45-73`):
 
 - It claims the oldest `queued` job with `run_after <= now()` using `FOR UPDATE SKIP LOCKED`. The same statement sets `running` and increments `attempts`. With no job available it sleeps 800 ms.
 - It dispatches by `kind` (table below).
-- On success the job becomes `done`. On error the message is redacted (`forge_core::redact`). The job is re-queued when the error is retryable (its text does not start with `fatal:`) and `attempts < max_attempts` (default 3, `migrations/0001_init.sql:380`). `run_after` is pushed back by `10 × 2^attempts` seconds (capped at exponent 6). Otherwise the job becomes `failed`.
+- On success the job becomes `done`. On error the message is redacted (`forge_core::redact`). The job is re-queued when the error is retryable (its text does not start with `fatal:`) and `attempts < max_attempts` (default 3, `migrations/0001_init.sql:380`), except for the jobs that send test traffic, which run once. `run_after` is pushed back by `10 × 2^attempts` seconds (capped at exponent 6). Otherwise the job becomes `failed`.
 - There is no per-job timeout in the worker. Time limits come from each integration (HTTP timeouts, the 60 s `docker` command timeout, the 15 s `openssl` timeout).
 
 | Job kind | Handler | Enqueued by | Evidence |
@@ -135,35 +133,33 @@ Each worker loops (`crates/forge-server/src/jobs.rs:45-73`):
 
 ## 4. Software update runner
 
+This is the install without Docker. In Docker, `deployment/docker/updater.sh` does the root half on the host: see [FORGE_SOFTWARE_UPDATE](FORGE_SOFTWARE_UPDATE.md).
+
 The web process (user `forge`) only stages, pre-checks and queues. Root does the install. User documentation: [FORGE_SOFTWARE_UPDATE](FORGE_SOFTWARE_UPDATE.md).
 
 ```mermaid
 sequenceDiagram
-  participant A as Admin browser
-  participant W as forge serve (user forge)
+  participant A as Admin<br/>browser
+  participant W as forge serve<br/>user forge
   participant FS as /var/lib/forge
-  participant SD as systemd path unit
-  participant R as forge update-run (root)
-  A->>W: POST /settings/update/upload?name=forge-update-V.tar.gz (X-CSRF-Token)
-  W->>FS: write .upload-xxxx, rename into update-staging/
-  W->>W: preflight (spawn_blocking): extract to .check-*, read update-keys (strict), verify Ed25519, verify file set + sha256, version rules
-  W->>FS: <name>.preflight.json
-  A->>W: POST /settings/update/apply (csrf, admin + system.update)
-  W->>W: refuse if a queued/running status exists; preflight again
-  W->>FS: update-status/<id>.json (queued) + update-requests/<id>.json
-  SD->>R: PathExistsGlob matched → start forge-updater.service
-  R->>FS: delete request file first (malformed requests are dropped)
-  R->>R: copy package to /var/lib/forge-update/<id> (0700), extract, verify signature, verify hashes, version rules
-  R->>R: scripts/backup.sh → data_dir/backups
-  R->>R: snapshot binary + templates/static/docs/scripts/deployment
-  R->>R: install trees, install binary (copy to .new, rename)
-  R->>W: systemctl restart forge
-  R->>W: GET http://bind/healthz up to 90 × (3 s timeout + 1 s pause), expects new version
-  alt any step after snapshot fails
-    R->>R: rollback: restore binary + trees, restart, health check old version
+  participant R as forge update-run<br/>root
+  A->>W: Upload the package
+  W->>FS: update-staging/
+  W->>W: Preflight: signature, hashes, version rules
+  A->>W: Apply (admin + system.update)
+  W->>W: Refuse if one is running, preflight again
+  W->>FS: Status file and request file
+  FS->>R: systemd sees the request and starts the runner
+  R->>FS: Delete the request first
+  R->>R: Copy to a root-only directory, verify again
+  R->>R: Backup, then snapshot of binary and files
+  R->>R: Install files and binary
+  R->>W: Restart, then /healthz up to 90 times
+  alt a step after the snapshot fails
+    R->>R: Restore the snapshot, restart, check the old version
   end
-  R->>FS: update-status/<id>.json (success / failed, rolled_back, recovered)
-  A->>W: GET /settings/update/status/{id} (poll from static/forge.js)
+  R->>FS: Final status
+  A->>W: Poll the status until it ends
 ```
 
 Evidence: upload `crates/forge-server/src/web/settings.rs:172-188`; apply `:190-208`; preflight `crates/forge-server/src/update.rs:210-237`; enqueue `:248-254`; runner `:332-345`; per-request `run_one` `:347-384`; steps `apply` `:386-444`; rollback `:446-453`; health `:309-323`; path unit `deployment/forge-updater.path:6`; service `deployment/forge-updater.service:5-11`.

@@ -49,10 +49,13 @@ pub enum Verdict {
 
 /// Verify integrity + signature against a set of TRUSTED public keys (never the
 /// key embedded in the envelope alone: that only proves self-consistency).
-pub fn verify(envelope: &Value, trusted: &[VerifyingKey]) -> Verdict {
+pub fn verify(envelope: &Value, trusted: &[VerifyingKey]) -> Verdict { verify_as(envelope, trusted, SCHEMA) }
+
+/// The same check for another kind of signed document; a report never passes as a package.
+pub fn verify_as(envelope: &Value, trusted: &[VerifyingKey], schema: &str) -> Verdict {
     let Some(manifest) = envelope.get("manifest") else { return Verdict::Invalid("missing manifest".into()) };
-    if manifest.get("schema").and_then(Value::as_str) != Some(SCHEMA) {
-        return Verdict::Invalid("unknown package schema".into());
+    if manifest.get("schema").and_then(Value::as_str) != Some(schema) {
+        return Verdict::Invalid(format!("this is not a {schema} document"));
     }
     let bytes = canonical_bytes(manifest);
     if envelope.get("sha256").and_then(Value::as_str) != Some(sha256_hex(&bytes).as_str()) {

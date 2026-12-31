@@ -74,7 +74,8 @@ pub async fn modules(State(st): State<AppState>, jar: CookieJar) -> R {
     let u = auth::require(&st, &jar).await?;
     let an = a(&st);
     let rows: Vec<Value> = an.modules.iter().map(|m| json!({"m": m, "note": an.module_notes.get(&m.name)})).collect();
-    render(&st, Some(&u), "devdocs/modules.html", json!({"dsec": "modules", "rows": rows, "graph": devref::module_graph(&an), "cycles": an.cycles}))
+    let (graph, hubs) = devref::module_graph(&an);
+    render(&st, Some(&u), "devdocs/modules.html", json!({"dsec": "modules", "rows": rows, "graph": graph, "hubs": hubs, "cycles": an.cycles}))
 }
 
 pub async fn module(State(st): State<AppState>, jar: CookieJar, Query(q): Query<Form>) -> R {
@@ -84,9 +85,9 @@ pub async fn module(State(st): State<AppState>, jar: CookieJar, Query(q): Query<
     let fns: Vec<Value> = m.functions.iter().filter_map(|id| an.get(id)).map(|f| row(&an, f)).collect();
     let types: Vec<&devref::TypeDef> = an.types.iter().filter(|t| t.file == m.file).collect();
     // module-local call graph: functions of this module and their direct calls
-    let mut g = String::from("graph LR\n");
+    let mut g = String::from("flowchart LR\n");
     for f in m.functions.iter().filter_map(|id| an.get(id)).filter(|f| !f.test_code) {
-        for c in &f.calls { if let Some(t) = an.get(c) { g += &format!("  {}[\"{}\"] --> {}[\"{}{}\"]\n", devref::mid(&f.id), f.name, devref::mid(c), if t.file != f.file { format!("{}::", t.file.rsplit('/').next().unwrap_or("").trim_end_matches(".rs")) } else { String::new() }, t.name); } }
+        for c in &f.calls { if let Some(t) = an.get(c) { g += &format!("  {}[\"{}\"]:::app --> {}[\"{}{}\"]{}\n", devref::mid(&f.id), f.name, devref::mid(c), if t.file != f.file { format!("{}::", t.file.rsplit('/').next().unwrap_or("").trim_end_matches(".rs")) } else { String::new() }, t.name, if t.file != f.file { ":::data" } else { ":::app" }); } }
     }
     let funcs_doc = m.functions.iter().filter_map(|id| an.get(id)).filter(|f| an.note(f).0 == "documented").count();
     render(&st, Some(&u), "devdocs/module.html", json!({"dsec": "modules", "md": m, "note": an.module_notes.get(&m.name), "fns": fns, "types": types, "graph": g, "funcs_doc": funcs_doc}))
@@ -141,15 +142,8 @@ pub async fn callgraph(State(st): State<AppState>, jar: CookieJar, Query(q): Que
         json!({"id": f.id, "name": f.name, "kind": f.kind, "file": f.file, "reach": seen.len() - 1, "endpoints": f.endpoints})
     }).collect();
     let from = field(&q, "from");
-    let graph = an.get(from).map(|f| {
-        let mut g = String::from("graph LR\n"); let mut seen = std::collections::BTreeSet::new(); let mut stack = vec![(f.id.clone(), 0)];
-        while let Some((x, d)) = stack.pop() {
-            if !seen.insert(x.clone()) || d >= 4 { continue; }
-            if let Some(fx) = an.get(&x) { for c in &fx.calls { if let Some(t) = an.get(c) { g += &format!("  {}[\"{}\"] --> {}[\"{}\"]\n", devref::mid(&x), fx.name, devref::mid(c), t.name); stack.push((c.clone(), d + 1)); } } }
-        }
-        g
-    });
-    render(&st, Some(&u), "devdocs/callgraph.html", json!({"dsec": "callgraph", "entries": entries, "graph": graph, "from": from, "from_name": an.get(from).map(|f| f.name.clone())}))
+    let (graph, depth) = an.get(from).map(|f| devref::chain_graph(&an, f)).unzip();
+    render(&st, Some(&u), "devdocs/callgraph.html", json!({"dsec": "callgraph", "entries": entries, "graph": graph, "depth": depth, "from": from, "from_name": an.get(from).map(|f| f.name.clone())}))
 }
 
 // ------------------------------------------------------------- API & data ---
@@ -190,7 +184,8 @@ pub async fn tables(State(st): State<AppState>, jar: CookieJar) -> R {
         let tests: std::collections::BTreeSet<String> = an.funcs.iter().filter(|f| f.tables_read.contains(t) || f.tables_written.contains(t)).flat_map(|f| f.tests_direct.iter().chain(f.tests_indirect.iter()).cloned()).collect();
         json!({"table": t, "readers": readers, "writers": writers, "tests": tests.len(), "migrations": an.migrations.iter().filter(|(_, ts)| ts.contains(t)).map(|(m, _)| m.clone()).collect::<Vec<_>>(), "cols": cols.as_array().unwrap().iter().filter(|c| c["table_name"] == *t).count()})
     }).collect();
-    render(&st, Some(&u), "devdocs/tables.html", json!({"dsec": "tables", "usage": usage, "er": devref::er_diagram(cols.as_array().unwrap(), fks.as_array().unwrap()), "fks": fks}))
+    let (er, alone) = devref::er_diagram(cols.as_array().unwrap(), fks.as_array().unwrap());
+    render(&st, Some(&u), "devdocs/tables.html", json!({"dsec": "tables", "usage": usage, "er": er, "alone": alone, "fks": fks}))
 }
 
 pub async fn table(State(st): State<AppState>, jar: CookieJar, Query(q): Query<Form>) -> R {

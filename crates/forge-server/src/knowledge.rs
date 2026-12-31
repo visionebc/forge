@@ -41,7 +41,7 @@ fn cut(slug: &str, md: &str) -> Vec<Passage> {
         let (title, anchor) = if heading.is_empty() { (doc.clone(), String::new()) } else { (format!("{doc} › {heading}"), format!("#{}", docs::slugify(heading))) };
         out.push(Passage { source: "doc".into(), reference: format!("{slug}#{}", out.len()), title, href: format!("/docs/{slug}{anchor}"), body: text.trim().to_string() });
     };
-    for l in md.lines().filter(|l| !l.starts_with("<!-- group:")) {
+    for l in md.lines().filter(|l| !l.starts_with("<!-- ")) {
         if l.trim_start().starts_with("```") { code = !code; }
         let h = l.trim_start_matches('#');
         if !code && h.len() < l.len() && h.starts_with(' ') {

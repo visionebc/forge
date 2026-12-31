@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% import "ares_m.html" as x %}{% set active = "ares" %}
+{% block title %}ARES scenarios{% endblock %}
+{% block content %}
+{{ x.head("ARES scenarios", "scenarios", ares, csrf, me) }}
+<p class="muted">Compiled into FORGE and into the runner; an order names a scenario and cannot carry a payload of its own. They are textbook examples that any WAF is expected to know, and the ARES target never interprets them. Catalogue <span class="mono small" style="overflow-wrap:anywhere">{{ sha }}</span></p>
+{% for s in rows %}<details class="f-card"><summary>{{ s.title }} <span class="muted small">{{ s.slug }} · {{ s.group }}{% if s.technique %} · {{ s.technique }}{% endif %} · {{ s.probes|length }} request(s)</span></summary><p>{{ s.about }}</p><div class="f-scroll"><table class="f-table"><thead><tr><th>Request</th><th>Method</th><th>Path</th><th>Expected</th></tr></thead><tbody>{% for p in s.probes %}{% if loop.index <= 8 %}<tr><td>{{ p.name }}</td><td class="mono">{{ p.method }}</td><td class="mono small">{{ p.path }}{% if p.query %}?{{ p.query }}{% endif %}</td><td>{{ "stopped" if p.attack else "gets through" }}</td></tr>{% endif %}{% endfor %}</tbody></table></div></details>{% endfor %}
+{% endblock %}

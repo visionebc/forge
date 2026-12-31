@@ -130,6 +130,26 @@ async fn set_case(st: &AppState, case: Uuid, from: &str, to: &str, why: &str, ru
     Ok(n == 1)
 }
 
+/// The target must be an asset somebody registered in ARES, inside an engagement that is authorised and
+/// in scope now. Returns the address to send to, so what was checked is what gets the traffic.
+async fn authorised(st: &AppState, target: &str, appliance: &str) -> Result<std::net::IpAddr> {
+    let want = crate::ares::parse_url(target)?;
+    let assets: Vec<(String, Uuid, String)> = sqlx::query_as(
+        "SELECT a.base_url, a.engagement_id, coalesce(d.name, '') FROM range_assets a
+         LEFT JOIN devices d ON d.integration_id=a.integration_id AND d.remote_id=a.appliance WHERE a.enabled").fetch_all(&st.db).await?;
+    let mut why = "it is not a registered asset (Validation › ARES › Assets)".to_string();
+    for (url, engagement, on) in assets {
+        if crate::ares::parse_url(&url).ok().as_ref() != Some(&want) { continue; }
+        if !on.is_empty() && !on.eq_ignore_ascii_case(appliance) { why = format!("that asset is behind {on}, not behind {appliance}"); continue; }
+        let ip = crate::ares::resolve(target).await?.ip;
+        match crate::ares::in_scope(st, engagement, &want.1, &ip.to_string(), want.2).await? {
+            Ok(()) => return Ok(ip),
+            Err(e) => why = e,
+        }
+    }
+    bail!("FORGE will not send to {target}: {why}")
+}
+
 /// Start a PoC (web handler, already permission-checked). Moves the case to `poc`.
 /// `integration` + `import_id` = one SATOM deployment (`forge_imports.id` is only unique within its SATOM).
 pub async fn start(st: &AppState, case: Uuid, user: Uuid, integration: Uuid, import_id: i64, target: &str, extra: Option<(String, String, String)>) -> Result<Uuid> {
@@ -148,6 +168,7 @@ pub async fn start(st: &AppState, case: Uuid, user: Uuid, integration: Uuid, imp
     let slug = dep["signature"].as_str().unwrap_or("");
     let rule = dep["rule_name"].as_str().unwrap_or("");
     if rule.is_empty() { bail!("SATOM did not report the rule name of this deployment"); }
+    authorised(st, target, dep["appliance"].as_str().unwrap_or("")).await?;
     // Requests: the signature's own corpus + the benign baseline + the user's request to prove.
     let mut cases: Vec<(String, String, String, String, String, Value, String, bool)> = sqlx::query_as(
         "SELECT name, kind, method, path, query, headers, body, expect_block FROM test_cases
@@ -198,9 +219,11 @@ pub async fn send(st: &AppState, run_id: &str) -> Result<()> {
 }
 
 async fn send_requests(st: &AppState, id: Uuid) -> Result<()> {
-    let (case, target, requests, status): (Uuid, String, Value, String) =
-        sqlx::query_as("SELECT case_id, target_url, requests, status FROM research_poc_runs WHERE id=$1").bind(id).fetch_one(&st.db).await?;
+    let (case, target, requests, status, appliance): (Uuid, String, Value, String, String) =
+        sqlx::query_as("SELECT case_id, target_url, requests, status, appliance FROM research_poc_runs WHERE id=$1").bind(id).fetch_one(&st.db).await?;
     if status != "running" { return Ok(()); }
+    let ip = authorised(st, &target, &appliance).await?; // again: the authorisation may have ended since the click
+    let (_, host, port) = crate::ares::parse_url(&target)?;
     let since: i64 = sqlx::query_scalar("SELECT extract(epoch FROM now())::bigint - 5").fetch_one(&st.db).await?;
     let subject = format!("research:{case}");
     let mut out = Vec::new();
@@ -211,7 +234,7 @@ async fn send_requests(st: &AppState, id: Uuid) -> Result<()> {
         let url = format!("{target}{}?{}{}forge_poc={tag}", r["path"].as_str().unwrap_or("/"), q, if q.is_empty() { "" } else { "&" });
         // -k: the target's certificate is irrelevant to the PoC; no proxy: lab/customer-internal targets.
         // -i + the -w trailer: status line, headers and body of what came back through the FortiWeb, for the trace.
-        let mut a: Vec<String> = vec!["-s".into(), "-S".into(), "-i".into(), "-g".into(), "-k".into(), "--path-as-is".into(), "--noproxy".into(), "*".into(),
+        let mut a: Vec<String> = vec!["-s".into(), "-S".into(), "-i".into(), "-g".into(), "-k".into(), "--path-as-is".into(), "--noproxy".into(), "*".into(), "--resolve".into(), format!("{host}:{port}:{ip}"),
             "-w".into(), "\n__FORGE__%{http_code} %{time_total}".into(), "--max-time".into(), "10".into(), "-A".into(), format!("FORGE-PoC/{tag}"), "-X".into(), method.clone()];
         if let Some(h) = r["headers"].as_object() {
             for (k, v) in h.iter().filter(|(k, _)| !k.eq_ignore_ascii_case("user-agent")) { a.push("-H".into()); a.push(format!("{k}: {}", v.as_str().unwrap_or(""))); }
@@ -327,7 +350,7 @@ pub async fn apply(st: &AppState, id: Uuid, rows: Result<Vec<Value>, String>) ->
 }
 
 /// End a run as an error: nothing is concluded, the case returns to the status it had before the PoC.
-async fn fail(st: &AppState, id: Uuid, e: &str) -> Result<()> {
+pub(crate) async fn fail(st: &AppState, id: Uuid, e: &str) -> Result<()> {
     let (case, prev): (Uuid, String) = sqlx::query_as("SELECT case_id, prev_status FROM research_poc_runs WHERE id=$1").bind(id).fetch_one(&st.db).await?;
     let n = sqlx::query("UPDATE research_poc_runs SET status='error', reason=$2, finished_at=now() WHERE id=$1 AND status='running'").bind(id).bind(e).execute(&st.db).await?.rows_affected();
     if n == 1 {

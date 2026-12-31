@@ -46,7 +46,9 @@
     <div class="row-f">
       <div class="f-grow"><label class="f" for="poc-d">Where (SATOM deployment)</label><select class="form-f" id="poc-d" name="deployment" required>
         {% for d in poc_targets %}{% set dv = d.integration_id ~ ":" ~ d.id %}<option value="{{ dv }}" {% if r.poc_input.deployment == dv %}selected{% endif %}>{{ d.signature }} v{{ d.signature_version }} on {{ d.appliance }} · {{ d.signature_policy or d.group or "no policy" }} · {{ d.package_name }} {{ d.package_version }}{% if poc_targets|length > 1 and d.satom %} · {{ d.satom }}{% endif %}</option>{% endfor %}</select></div>
-      <div class="f-grow"><label class="f" for="poc-t">Target URL (site behind that FortiWeb)</label><input class="form-f mono" id="poc-t" name="target_url" required placeholder="http://10.20.30.115:8080" value="{{ r.poc_input.target_url or '' }}"></div>
+      <div class="f-grow"><label class="f" for="poc-t">Target (registered asset behind that FortiWeb)</label><select class="form-f mono" id="poc-t" name="target_url" required>
+        {% for a in poc_assets %}<option value="{{ a.base_url }}" {% if r.poc_input.target_url == a.base_url %}selected{% endif %}>{{ a.name }} · {{ a.base_url }}{% if a.device %} · {{ a.device }}{% endif %}</option>{% endfor %}</select>
+        <p class="small muted" style="margin:.3rem 0 0">{% if not poc_assets %}No asset is registered. {% endif %}FORGE only sends to an <a href="/ares/assets">asset registered in ARES</a> whose engagement is authorised and in scope.</p></div>
     </div>
     <label class="f" for="poc-r">Request to prove (optional, sent byte for byte)</label><input class="form-f mono" id="poc-r" name="request" placeholder="GET /cgi-bin/.%2e/.%2e/.%2e/etc/passwd" value="{{ r.poc_input.request or '' }}">
     <div class="f-actions"><button class="btn-f primary"><i class="bi bi-play-fill" aria-hidden="true"></i>{% if poc_runs %}Run the PoC again{% else %}Run the PoC{% endif %}</button></div>

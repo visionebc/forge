@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% import "ares_m.html" as x %}{% set active = "ares" %}
+{% block title %}ARES tests{% endblock %}
+{% block content %}{% if live %}<span data-autorefresh="5"></span>{% endif %}
+{{ x.head("ARES tests", "runs", ares, csrf, me) }}
+<form method="get" action="/ares/runs" class="row-f" data-autosubmit style="margin-bottom:1rem">
+  <div><label class="f" for="f1">Verdict or state</label><select class="form-f" id="f1" name="state"><option value="">all</option>{% for v in ["passed","failed","inconclusive","awaiting_approval","queued","running","stopped","rejected","expired"] %}<option {% if q.state == v %}selected{% endif %} value="{{ v }}">{{ v|replace("_"," ") }}</option>{% endfor %}</select></div>
+  <div><label class="f" for="f2">Kind</label><select class="form-f" id="f2" name="kind"><option value="">all</option>{% for v in kinds %}<option {% if q.kind == v[0] %}selected{% endif %} value="{{ v[0] }}">{{ v[1] }}</option>{% endfor %}</select></div>
+  <div><label class="f" for="f3">Asset</label><input class="form-f" id="f3" type="search" name="asset" value="{{ q.asset or '' }}" placeholder="filter…"></div>
+  {% if q.batch %}<input type="hidden" name="batch" value="{{ q.batch }}"><div class="f-actions"><a class="btn-f" href="/ares/report?batch={{ q.batch }}"><i class="bi bi-file-earmark-text" aria-hidden="true"></i>Report of this campaign</a><a class="btn-f" href="/ares/runs">All tests</a></div>{% endif %}
+</form>
+<div class="f-card">{{ x.rows(rows, m, "No test matches.") }}
+{% if pages > 1 %}<div class="f-actions"><span class="muted small">{{ total }} tests · page {{ page }} of {{ pages }}</span>{% if page > 1 %}<a class="btn-f" href="?{{ qs }}&page={{ page - 1 }}">Previous</a>{% endif %}{% if page < pages %}<a class="btn-f" href="?{{ qs }}&page={{ page + 1 }}">Next</a>{% endif %}</div>{% endif %}</div>
+{% endblock %}

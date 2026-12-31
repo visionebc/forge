@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% import "ares_m.html" as x %}{% set active = "ares" %}
+{% block title %}ARES report{% endblock %}
+{% block content %}
+{{ x.head("Report: " ~ what, "report", ares, csrf, me) }}
+<form method="get" class="row-f" style="margin-bottom:1rem"><div><label class="f" for="days">Days</label><input class="form-f" id="days" name="days" type="number" min="1" max="366" value="{{ days }}"></div><div class="f-actions"><button class="btn-f">Show</button><a class="btn-f" href="/ares/report?days={{ days }}&batch={{ batch }}&format=pdf"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>PDF</a><button type="button" class="btn-f" data-print><i class="bi bi-printer" aria-hidden="true"></i>Print</button></div></form>
+<div class="f-card"><p style="margin:0">{{ head }}</p></div>
+<section class="f-card"><h2>Proven protection</h2><div class="f-scroll"><table class="f-table"><thead><tr><th>Asset</th><th>Check</th><th>Result</th><th>Firmware</th><th>Validity</th></tr></thead><tbody>{% for c in cover %}<tr><td>{{ c.asset }}</td><td>{{ c.check }}</td><td><a href="/ares/runs/{{ c.run_id }}">{{ x.verdict(c.verdict) }}</a></td><td class="small">{{ c.firmware or "—" }}</td><td class="small">{% if c.stale %}<span class="b-warn">repeat it: {{ c.stale }}</span>{% else %}tested {{ c.at|ts }}{% endif %}</td></tr>{% else %}<tr><td colspan="5"><div class="f-empty">Nothing proven yet.</div></td></tr>{% endfor %}</tbody></table></div></section>
+<section class="f-card"><h2>Tests</h2>{{ x.rows(rows, m, "No test in this period.") }}</section>
+{% endblock %}

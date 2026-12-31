@@ -14,7 +14,10 @@ async fn setup() -> Option<(Router, crate::state::AppState)> {
     let cfg: Config = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     assert!(cfg.database_url.contains("forge_test"), "refusing to run destructive tests on a non-test database");
     let st = crate::build_state(cfg).await.unwrap();
+    // the audit trail refuses TRUNCATE; only this disposable database may lift that
+    sqlx::query("ALTER TABLE audit_log DISABLE TRIGGER audit_append_only").execute(&st.db).await.unwrap();
     sqlx::query("TRUNCATE users, sessions, audit_log, research_cases, ai_tasks, jobs, settings CASCADE").execute(&st.db).await.unwrap();
+    sqlx::query("ALTER TABLE audit_log ENABLE TRIGGER audit_append_only").execute(&st.db).await.unwrap();
     // DELETE, not TRUNCATE CASCADE: ai_agents references ai_providers and would lose the seeded registry
     sqlx::query("DELETE FROM ai_providers").execute(&st.db).await.unwrap();
     for (u, r, p) in [("alice", "admin", vec![]), ("rita", "operator", vec!["research.edit", "ai.run"]), ("dora", "operator", vec!["ai.run"]), ("vic", "operator", vec![])] {

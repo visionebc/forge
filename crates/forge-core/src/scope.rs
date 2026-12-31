@@ -6,13 +6,11 @@
 //! the *resolved* destination, not on a user-supplied string, and so it is unit-tested.
 //!
 //! Host patterns: `*` (any), an exact host/IP, a domain suffix (`.example.com`, matches
-//! the apex and any sub-domain), or an IPv4 CIDR (`10.20.30.0/24`). Ports: `*` or a list
-//! of numbers and ranges (`80,443,8000-8100`).
-//!
-//! shortcut: IPv4 only for CIDR (the targets so far are IPv4 behind FortiWeb); an IPv6
-//! literal only matches an exact-host rule. Add IPv6 CIDR when a target needs it.
+//! the apex and any sub-domain), or a CIDR (`10.20.30.0/24`, `fd00:20::/64`). Ports: `*` or a
+//! list of numbers and ranges (`80,443,8000-8100`).
 
 use serde::{Deserialize, Serialize};
+use std::net::IpAddr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -78,8 +76,8 @@ pub fn normalise(host: &str, ports: &str) -> Result<(String, String), String> {
     }
     // Syntactic checks per pattern form.
     if host != "*" {
-        if let Some((net, len)) = host.split_once('/') {
-            parse_cidr(net, len).ok_or_else(|| format!("invalid IPv4 CIDR '{host}'"))?;
+        if host.contains('/') {
+            parse_cidr(&host).ok_or_else(|| format!("invalid network '{host}'"))?;
         } else {
             let label = host.strip_prefix('.').unwrap_or(&host);
             if label.is_empty() || !label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b':') {
@@ -97,9 +95,9 @@ pub fn normalise(host: &str, ports: &str) -> Result<(String, String), String> {
     Ok((host, ports.to_string()))
 }
 
-/// Everything, or a network larger than a /8: an include rule like that authorises half the Internet.
+/// Everything, or a network larger than a /8 (IPv6: a /32): an include rule like that authorises half the Internet.
 pub fn is_wide(host: &str) -> bool {
-    host == "*" || host.split_once('/').and_then(|(_, len)| len.parse::<u8>().ok()).is_some_and(|len| len < 8)
+    host == "*" || parse_cidr(host).is_some_and(|(net, len)| len < if net.is_ipv4() { 8 } else { 32 })
 }
 
 /// Decide whether `host:port` is authorised by the engagement's rules.
@@ -153,11 +151,12 @@ fn host_matches(pat: &str, host: &str) -> bool {
     if pat == "*" {
         return true;
     }
-    if let Some((net, len)) = pat.split_once('/') {
-        return match (parse_cidr(net, len), parse_ipv4(host)) {
-            (Some((base, mask)), Some(ip)) => (ip & mask) == (base & mask),
-            _ => false,
-        };
+    if pat.contains('/') {
+        return host.parse().is_ok_and(|ip| in_network(pat, ip));
+    }
+    // One IPv6 address has many spellings.
+    if let (Ok(a), Ok(b)) = (pat.parse::<IpAddr>(), host.parse::<IpAddr>()) {
+        return a == b;
     }
     if let Some(suffix) = pat.strip_prefix('.') {
         return host == suffix || host.ends_with(&format!(".{suffix}"));
@@ -186,27 +185,17 @@ fn parse_port_spec(s: &str) -> Option<(u16, u16)> {
     }
 }
 
-fn parse_ipv4(s: &str) -> Option<u32> {
-    let mut parts = s.split('.');
-    let mut n = 0u32;
-    let mut count = 0;
-    for p in parts.by_ref() {
-        let octet: u8 = p.parse().ok()?;
-        n = (n << 8) | octet as u32;
-        count += 1;
-    }
-    if count == 4 { Some(n) } else { None }
+/// Is `ip` inside `net/len`? The two must be of the same family.
+pub fn in_network(cidr: &str, ip: IpAddr) -> bool {
+    let bits = |a: IpAddr| match a { IpAddr::V4(a) => (a.to_bits() as u128) << 96, IpAddr::V6(a) => a.to_bits() };
+    let Some((net, len)) = parse_cidr(cidr) else { return false };
+    net.is_ipv4() == ip.is_ipv4() && (len == 0 || (bits(net) ^ bits(ip)) >> (128 - len as u32) == 0)
 }
 
-/// (network base as u32, mask) for `net/len`, IPv4 only.
-fn parse_cidr(net: &str, len: &str) -> Option<(u32, u32)> {
-    let len: u32 = len.parse().ok()?;
-    if len > 32 {
-        return None;
-    }
-    let base = parse_ipv4(net)?;
-    let mask = if len == 0 { 0 } else { u32::MAX << (32 - len) };
-    Some((base, mask))
+fn parse_cidr(s: &str) -> Option<(IpAddr, u8)> {
+    let (net, len) = s.split_once('/')?;
+    let (net, len) = (net.parse::<IpAddr>().ok()?, len.parse::<u8>().ok()?);
+    (len <= if net.is_ipv4() { 32 } else { 128 }).then_some((net, len))
 }
 
 #[cfg(test)]
@@ -228,7 +217,19 @@ mod tests {
     #[test]
     fn wide_includes() {
         for w in ["*", "0.0.0.0/0", "10.0.0.0/7"] { assert!(is_wide(w), "{w}"); }
-        for n in ["10.0.0.0/8", "10.20.30.1", "app.example.com", ".example.com"] { assert!(!is_wide(n), "{n}"); }
+        for w in ["::/0", "2000::/3"] { assert!(is_wide(w), "{w}"); }
+        for n in ["fd00:20::/64", "10.0.0.0/8", "10.20.30.1", "app.example.com", ".example.com"] { assert!(!is_wide(n), "{n}"); }
+    }
+
+    #[test]
+    fn ipv6_networks() {
+        let rules = vec![r(Kind::Include, "fd00:20::/64", "443"), r(Kind::Exclude, "fd00:20::1", "*")];
+        assert_eq!(decide(&rules, "fd00:20::5", 443), Decision::Allowed);
+        assert_eq!(decide(&rules, "fd00:20:0:1::5", 443), Decision::NotListed, "the next /64");
+        assert!(matches!(decide(&rules, "fd00:20:0:0:0:0:0:1", 443), Decision::Excluded(_)), "another spelling of the excluded address");
+        assert!(!in_network("0.0.0.0/0", "fd00::1".parse().unwrap()) && !in_network("::/0", "192.0.2.1".parse().unwrap()));
+        assert!(in_network("10.20.30.128/25", "10.20.30.200".parse().unwrap()) && !in_network("10.20.30.128/25", "10.20.30.100".parse().unwrap()));
+        assert!(normalise("fd00:20::/64", "*").is_ok() && normalise("fd00:20::/129", "*").is_err());
     }
 
     #[test]

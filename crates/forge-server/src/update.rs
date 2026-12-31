@@ -7,6 +7,11 @@
 //! listed in the manifest with its sha256; an unlisted, missing, changed or
 //! non-regular file rejects the package.
 //!
+//! In Docker the package is the file FORGE is installed with, `forge-docker-<version>.tar`: the same
+//! manifest and signature beside the files of the stack, without `payload/` (`target` = "docker").
+//! The root half is `deployment/docker/updater.sh`, on the host; it verifies with `forge update-verify`
+//! of the INSTALLED image. The container has no Docker socket and mounts the status directory read-only.
+//!
 //! The web process (user `forge`) only stages, pre-checks and QUEUES: it writes
 //! a request JSON into `<data_dir>/update-requests/`. `forge-updater.path`
 //! starts `forge update-run` as root, which re-verifies everything in a
@@ -42,6 +47,9 @@ fn trees(cfg: &Config) -> Vec<(&'static str, PathBuf)> {
 pub struct Manifest {
     pub schema: String,
     pub product: String,
+    /// "" = systemd install, "docker" = Docker stack
+    #[serde(default)]
+    pub target: String,
     pub version: String,
     #[serde(default)]
     pub commit: String,
@@ -61,7 +69,7 @@ pub fn requests_dir(cfg: &Config) -> PathBuf { cfg.data_dir.join("update-request
 pub fn status_dir(cfg: &Config) -> PathBuf { cfg.data_dir.join("update-status") }
 
 pub fn valid_name(n: &str) -> bool {
-    n.len() < 100 && n.starts_with("forge-update-") && n.ends_with(".tar.gz")
+    n.len() < 100 && ((n.starts_with("forge-update-") && n.ends_with(".tar.gz")) || (n.starts_with("forge-docker-") && n.ends_with(".tar")))
         && n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')) && !n.contains("..")
 }
 
@@ -149,11 +157,29 @@ pub fn verify_signature(dir: &Path, keys: &[VerifyingKey]) -> Result<(Manifest, 
     Ok((m, key_id(signer)))
 }
 
+/// Where the listed files are, and which they are (without the manifest and its signature).
+fn payload(dir: &Path, docker: bool) -> Result<(PathBuf, Vec<String>)> {
+    let own = |f: &String| f == "manifest.json" || f == "manifest.sig";
+    if docker { return Ok((dir.to_path_buf(), walk(dir)?.into_iter().filter(|f| !own(f)).collect())); }
+    let top: Vec<String> = walk(dir)?.into_iter().filter(|f| !f.starts_with("payload/") && !own(f)).collect();
+    if !top.is_empty() { bail!("unexpected files next to the payload: {top:?}"); }
+    Ok((dir.join("payload"), walk(&dir.join("payload"))?))
+}
+
+/// A package only fits the kind of installation it was built for.
+pub fn right_target(m: &Manifest, docker: bool) -> Result<&'static str> {
+    match (m.target.as_str(), docker) {
+        ("docker", true) => Ok("Docker"),
+        ("", false) => Ok("systemd"),
+        (_, true) => bail!("this FORGE runs in Docker: upload forge-docker-<version>.tar"),
+        (_, false) => bail!("this FORGE runs without Docker: upload forge-update-<version>.tar.gz"),
+    }
+}
+
 /// Exact file set + hashes. Returns the number of files checked.
 pub fn verify_files(dir: &Path, m: &Manifest) -> Result<usize> {
-    let top: Vec<String> = walk(dir)?.into_iter().filter(|f| !f.starts_with("payload/")).collect();
-    if top != ["manifest.json", "manifest.sig"] { bail!("unexpected files next to the payload: {top:?}"); }
-    let have = walk(&dir.join("payload"))?;
+    let docker = m.target == "docker";
+    let (root, have) = payload(dir, docker)?;
     let want: Vec<&String> = m.files.keys().collect();
     if have.iter().collect::<Vec<_>>() != want {
         let extra: Vec<_> = have.iter().filter(|f| !m.files.contains_key(*f)).take(5).collect();
@@ -161,17 +187,32 @@ pub fn verify_files(dir: &Path, m: &Manifest) -> Result<usize> {
         bail!("payload does not match the manifest (unlisted: {extra:?}, missing: {missing:?})");
     }
     for (rel, sum) in &m.files {
-        if &sha256_file(&dir.join("payload").join(rel))? != sum { bail!("sha256 mismatch: {rel}"); }
+        if &sha256_file(&root.join(rel))? != sum { bail!("sha256 mismatch: {rel}"); }
     }
-    if !m.files.contains_key("bin/forge") { bail!("payload has no bin/forge"); }
+    for need in if docker { &["compose.yaml", "images.tar.gz", "setup.sh", "update-keys", "updater.sh"][..] } else { &["bin/forge"][..] } {
+        if !m.files.contains_key(*need) { bail!("the package has no {need}"); }
+    }
     Ok(m.files.len())
 }
 
-/// Build side: hash `dir/payload`, write manifest.json + manifest.sig.
+/// Everything the host's updater asks of a package, with the keys and the version of THIS image.
+/// Extracts under `out`; returns the manifest, "upgrade" | "reinstall" | "downgrade" and the signer.
+pub fn verify_package(pkg: &Path, out: &Path, allow_downgrade: bool) -> Result<(Manifest, &'static str, String)> {
+    let dir = extract(pkg, out)?;
+    let (m, signer) = verify_signature(&dir, &read_keys(Path::new(KEYS_FILE), true)?)?;
+    right_target(&m, crate::state::in_docker())?;
+    verify_files(&dir, &m)?;
+    let kind = version_rules(crate::state::VERSION, &m, allow_downgrade).map_err(|e| anyhow::anyhow!(e))?;
+    Ok((m, kind, signer))
+}
+
+/// Build side: hash the files (`dir/payload`, or all of `dir` for a Docker stack), write manifest.json + manifest.sig.
 pub fn sign_dir(dir: &Path, key: &SigningKey, version: &str, commit: &str, min_from: &str, notes: &str) -> Result<Manifest> {
     let mut files = BTreeMap::new();
-    for rel in walk(&dir.join("payload"))? { files.insert(rel.clone(), sha256_file(&dir.join("payload").join(&rel))?); }
-    let m = Manifest { schema: SCHEMA.into(), product: "forge".into(), version: version.into(), commit: commit.into(),
+    let docker = !dir.join("payload").is_dir();
+    let (root, list) = payload(dir, docker)?;
+    for rel in list { let sum = sha256_file(&root.join(&rel))?; files.insert(rel, sum); }
+    let m = Manifest { schema: SCHEMA.into(), product: "forge".into(), target: if docker { "docker" } else { "" }.into(), version: version.into(), commit: commit.into(),
         built_at: chrono::Utc::now().to_rfc3339(), min_from_version: min_from.into(), notes: notes.into(), files };
     let bytes = serde_json::to_vec_pretty(&m)?;
     std::fs::write(dir.join("manifest.json"), &bytes)?;
@@ -189,19 +230,19 @@ pub fn read_signing_key(path: &Path) -> Result<SigningKey> {
 pub fn extract(tarball: &Path, dest: &Path) -> Result<PathBuf> {
     let list = |args: &[&str]| -> Result<String> {
         let o = Command::new("tar").args(args).arg(tarball).output()?;
-        if !o.status.success() { bail!("not a readable .tar.gz: {}", String::from_utf8_lossy(&o.stderr).trim()); }
+        if !o.status.success() { bail!("not a readable package: {}", String::from_utf8_lossy(&o.stderr).trim()); }
         Ok(String::from_utf8_lossy(&o.stdout).into_owned())
     };
-    let top = tarball.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".tar.gz")).context("package name")?.to_string();
-    for l in list(&["-tvzf"])?.lines() {
+    let top = tarball.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".tar.gz").or(n.strip_suffix(".tar"))).context("package name")?.to_string();
+    for l in list(&["-tvf"])?.lines() {
         if !matches!(l.chars().next(), Some('-') | Some('d')) { bail!("package holds a non-regular entry: {l}"); }
     }
-    for n in list(&["-tzf"])?.lines() {
+    for n in list(&["-tf"])?.lines() {
         let first = n.split('/').next().unwrap_or("");
         if n.starts_with('/') || n.split('/').any(|c| c == "..") || first != top { bail!("unsafe or unexpected path in package: {n}"); }
     }
     std::fs::create_dir_all(dest)?;
-    let o = Command::new("tar").args(["-xzf"]).arg(tarball).arg("-C").arg(dest).args(["--no-same-owner", "--no-same-permissions"]).output()?;
+    let o = Command::new("tar").args(["-xf"]).arg(tarball).arg("-C").arg(dest).args(["--no-same-owner", "--no-same-permissions"]).output()?;
     if !o.status.success() { bail!("extract failed: {}", String::from_utf8_lossy(&o.stderr).trim()); }
     Ok(dest.join(top))
 }
@@ -215,7 +256,7 @@ pub fn preflight(cfg: &Config, name: &str, allow_downgrade: bool) -> Value {
     let mut kind = Value::Null;
     let res = (|| -> Option<()> {
         let pkg = staging_dir(cfg).join(name);
-        if !add("package name", if valid_name(name) && pkg.is_file() { Ok(name.to_string()) } else { Err("not a staged forge-update-*.tar.gz".into()) }) { return None; }
+        if !add("package name", if valid_name(name) && pkg.is_file() { Ok(name.to_string()) } else { Err("not a staged package".into()) }) { return None; }
         let dir = extract(&pkg, &tmp).map_err(|e| format!("{e:#}"));
         if !add("archive layout", dir.as_ref().map(|_| "one top directory, regular files only".to_string()).map_err(|e| e.clone())) { return None; }
         let dir = dir.ok()?;
@@ -225,6 +266,7 @@ pub fn preflight(cfg: &Config, name: &str, allow_downgrade: bool) -> Value {
         if !add("signature", sig.as_ref().map(|(m, k)| format!("valid Ed25519 signature (key {k}) for FORGE {}", m.version)).map_err(|e| e.clone())) { return None; }
         let (m, _) = sig.ok()?;
         manifest = json!({"version": m.version, "commit": m.commit, "built_at": m.built_at, "min_from_version": m.min_from_version, "notes": m.notes, "files": m.files.len()});
+        if !add("type of installation", right_target(&m, crate::state::in_docker()).map(|t| format!("built for {t}")).map_err(|e| e.to_string())) { return None; }
         if !add("file hashes", verify_files(&dir, &m).map(|n| format!("{n} files match their sha256, nothing unlisted")).map_err(|e| format!("{e:#}"))) { return None; }
         let vr = version_rules(crate::state::VERSION, &m, allow_downgrade);
         kind = json!(vr.as_ref().ok());
@@ -238,28 +280,37 @@ pub fn preflight(cfg: &Config, name: &str, allow_downgrade: bool) -> Value {
 
 /// Atomic write: temp file in the same directory, then rename.
 pub fn write_json(path: &Path, v: &Value) -> Result<()> {
-    let tmp = path.with_file_name(format!(".{}.tmp", path.file_name().and_then(|n| n.to_str()).unwrap_or("x")));
-    std::fs::write(&tmp, serde_json::to_vec_pretty(v)?)?;
+    use std::io::Write;
+    // The root runner writes here, in a directory the web user owns: a new file with a name nobody can guess,
+    // never through a link somebody left waiting.
+    let tmp = path.with_file_name(format!(".{}.{}", path.file_name().and_then(|n| n.to_str()).unwrap_or("x"), crate::auth::random_hex(8)));
+    std::fs::File::options().write(true).create_new(true).open(&tmp)?.write_all(&serde_json::to_vec_pretty(v)?)?;
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
 
 /// Queue an apply. Returns the request id.
+/// The request file IS the "queued" state: in Docker only the host writes the status directory.
 pub fn enqueue(cfg: &Config, name: &str, allow_downgrade: bool, by: &str) -> Result<String> {
     let id = format!("{}-{}", chrono::Utc::now().format("%Y%m%d-%H%M%S"), crate::auth::random_hex(3));
     let now = chrono::Utc::now().to_rfc3339();
-    write_json(&status_dir(cfg).join(format!("{id}.json")), &json!({"id": id, "state": "queued", "steps": [], "package": name, "requested_by": by, "requested_at": now, "updated_at": now}))?;
-    write_json(&requests_dir(cfg).join(format!("{id}.json")), &json!({"id": id, "kind": "package", "package": name, "allow_downgrade": allow_downgrade, "requested_by": by, "requested_at": now}))?;
+    write_json(&requests_dir(cfg).join(format!("{id}.json")), &json!({"id": id, "state": "queued", "steps": [], "kind": "package", "package": name, "allow_downgrade": allow_downgrade, "requested_by": by, "requested_at": now}))?;
     Ok(id)
 }
 
 pub fn read_status(cfg: &Config, id: &str) -> Option<Value> {
     if !valid_id(id) { return None; }
-    serde_json::from_slice(&std::fs::read(status_dir(cfg).join(format!("{id}.json"))).ok()?).ok()
+    [status_dir(cfg), requests_dir(cfg)].iter().find_map(|d| serde_json::from_slice(&std::fs::read(d.join(format!("{id}.json"))).ok()?).ok())
+}
+
+/// "active" when something on the host will run a queued request; in Docker, setup.sh leaves the mark.
+pub fn runner(cfg: &Config) -> String {
+    if !crate::state::in_docker() { return crate::state::runner_state("forge-updater.path"); }
+    if status_dir(cfg).join("host-updater").is_file() { "active" } else { "not installed" }.into()
 }
 
 pub fn recent(cfg: &Config, n: usize) -> Vec<Value> {
-    let mut v: Vec<Value> = std::fs::read_dir(status_dir(cfg)).into_iter().flatten().flatten()
+    let mut v: Vec<Value> = [status_dir(cfg), requests_dir(cfg)].into_iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten()
         .filter(|e| e.file_name().to_string_lossy().ends_with(".json") && !e.file_name().to_string_lossy().starts_with('.'))
         .filter_map(|e| serde_json::from_slice(&std::fs::read(e.path()).ok()?).ok()).collect();
     v.sort_by(|a, b| b["id"].as_str().cmp(&a["id"].as_str()));
@@ -346,8 +397,8 @@ pub async fn run_pending(cfg: &Config) -> Result<()> {
 
 async fn run_one(cfg: &Config, id: &str, req: &Value) {
     let path = status_dir(cfg).join(format!("{id}.json"));
-    let base = read_status(cfg, id).unwrap_or_else(|| json!({"id": id}));
-    let mut s = Status { path, v: base };
+    let mut s = Status { path, v: req.clone() };
+    s.v["kind"] = Value::Null;
     s.v["state"] = json!("running");
     s.v["steps"] = json!([]);
     s.v["started_at"] = json!(chrono::Utc::now().to_rfc3339());
@@ -401,7 +452,9 @@ async fn apply(cfg: &Config, req: &Value, s: &mut Status, work: &Path, installed
         std::fs::create_dir_all(WORK)?;
         std::fs::set_permissions(WORK, std::fs::Permissions::from_mode(0o700))?;
         std::fs::create_dir_all(work)?;
-        std::fs::copy(&src, &pkg)?;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut from = std::fs::File::options().read(true).custom_flags(libc::O_NOFOLLOW).open(&src).context("the staged package is not a plain file")?;
+        std::io::copy(&mut from, &mut std::fs::File::create(&pkg)?)?;
         Ok(work.display().to_string())
     })());
     let dir = step!("extract", extract(&pkg, &work.join("x")).map(|d| d.display().to_string()));
@@ -413,6 +466,7 @@ async fn apply(cfg: &Config, req: &Value, s: &mut Status, work: &Path, installed
     };
     s.v["signed_by"] = json!(signer);
     s.v["target_version"] = json!(m.version);
+    step!("type of installation", right_target(&m, false));
     step!("verify file hashes", verify_files(&dir, &m).map(|n| format!("{n} files")));
     let kind = step!("version rules", version_rules(crate::state::VERSION, &m, req["allow_downgrade"].as_bool().unwrap_or(false)).map_err(|e| anyhow::anyhow!(e)));
     s.v["kind"] = json!(kind);
@@ -492,8 +546,34 @@ mod tests {
     }
 
     #[test]
+    fn docker_package_is_the_signed_stack_and_fits_only_docker() {
+        let root = std::env::temp_dir().join(format!("forge-upd-docker-{}", crate::auth::random_hex(4)));
+        let d = root.join("forge-docker-9.9.9");
+        std::fs::create_dir_all(d.join("proxy")).unwrap();
+        for f in ["compose.yaml", "images.tar.gz", "setup.sh", "update-keys", "proxy/addon.py"] { std::fs::write(d.join(f), f).unwrap(); }
+        let k = forge_core::package::generate_key();
+        let incomplete = sign_dir(&d, &k, "9.9.9", "", "", "").unwrap();
+        assert!(verify_files(&d, &incomplete).unwrap_err().to_string().contains("updater.sh"));
+        std::fs::write(d.join("updater.sh"), b"#!/bin/bash").unwrap();
+        sign_dir(&d, &k, "9.9.9", "", "", "").unwrap();
+        // through the archive, as the host gets it
+        let tar = root.join("forge-docker-9.9.9.tar");
+        assert!(Command::new("tar").arg("-cf").arg(&tar).arg("-C").arg(&root).arg("forge-docker-9.9.9").status().unwrap().success());
+        let x = extract(&tar, &root.join("out")).unwrap();
+        let (m, _) = verify_signature(&x, &[k.verifying_key()]).unwrap();
+        assert_eq!((m.target.as_str(), verify_files(&x, &m).unwrap()), ("docker", 6));
+        assert!(right_target(&m, true).is_ok() && right_target(&m, false).is_err());
+        std::fs::write(x.join("updater.sh"), b"evil").unwrap();
+        assert!(verify_files(&x, &m).unwrap_err().to_string().contains("sha256 mismatch"));
+        std::fs::write(x.join("updater.sh"), b"#!/bin/bash").unwrap();
+        std::fs::write(x.join(".env"), b"x").unwrap();
+        assert!(verify_files(&x, &m).unwrap_err().to_string().contains("unlisted"));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn version_rules_and_names() {
-        let mut m = Manifest { schema: SCHEMA.into(), product: "forge".into(), version: "0.3.0".into(), commit: String::new(), built_at: String::new(), min_from_version: String::new(), notes: String::new(), files: BTreeMap::new() };
+        let mut m = Manifest { schema: SCHEMA.into(), product: "forge".into(), target: String::new(), version: "0.3.0".into(), commit: String::new(), built_at: String::new(), min_from_version: String::new(), notes: String::new(), files: BTreeMap::new() };
         assert_eq!(version_rules("0.2.0", &m, false), Ok("upgrade"));
         assert!(version_rules("0.3.0", &m, false).is_err());
         assert_eq!(version_rules("0.3.0", &m, true), Ok("reinstall"));
@@ -502,6 +582,7 @@ mod tests {
         m.min_from_version = "0.2.5".into();
         assert!(version_rules("0.2.0", &m, false).is_err());
         assert!(valid_name("forge-update-0.2.0.tar.gz") && !valid_name("../forge-update-0.2.0.tar.gz") && !valid_name("forge-update-x.zip"));
+        assert!(valid_name("forge-docker-0.37.0.tar") && !valid_name("forge-docker-0.37.0.tar.gz") && !valid_name("forge-docker-../x.tar"));
         assert!(valid_id("20261220-101010-abc123") && !valid_id("../x"));
     }
 

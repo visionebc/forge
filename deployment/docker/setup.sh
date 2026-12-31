@@ -47,6 +47,13 @@ if [ "$TLS" = ./tls ] && [ ! -f tls/fullchain.pem ]; then
   echo "self-signed certificate for $NAME in tls/ (replace both files with your own)"
 fi
 
+# Settings › Software update: FORGE (user 1090 in its container) writes staging/ and requests/, only root writes status/.
+mkdir -p updates/staging updates/requests updates/status
+if [ "$(id -u)" = 0 ]; then
+  chown root:root updates updates/status update-keys; chown 1090:1090 updates/staging updates/requests
+  chmod 0755 updates updates/status; chmod 0700 updates/staging updates/requests; chmod 0644 update-keys
+fi
+
 if [ -f images.tar.gz ]; then docker load -i images.tar.gz; fi
 docker compose up -d --wait
 
@@ -66,4 +73,34 @@ if [ "$(docker compose exec -T postgres psql -U postgres -d forge -tAc 'SELECT c
   (umask 077; echo "$PW" > secrets/admin_password)
   echo "administrator: admin, password in $PWD/secrets/admin_password (change it after signing in)"
 fi
+# The host's half of Settings › Software update: root starts updater.sh when FORGE leaves a request.
+UNIT=${PROJECT:-forge}-docker-updater
+rm -f updates/status/host-updater
+if [ "$(id -u)" = 0 ] && [ -d /run/systemd/system ]; then
+  cat > "/etc/systemd/system/$UNIT.service" <<EOF
+[Unit]
+Description=FORGE update in Docker (verify, back up, update, check, roll back): $PWD
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+Environment=HOME=/root
+ExecStart=/bin/bash "$PWD/updater.sh"
+TimeoutStartSec=3600
+EOF
+  cat > "/etc/systemd/system/$UNIT.path" <<EOF
+[Unit]
+Description=FORGE update requests (Settings > Software update): $PWD
+
+[Path]
+PathExistsGlob=$PWD/updates/requests/*.json
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  if systemctl daemon-reload && systemctl enable -q "$UNIT.path" && systemctl restart "$UNIT.path"; then
+    echo "$VERSION" > updates/status/host-updater; chmod 0644 updates/status/host-updater
+  fi
+fi
+[ -f updates/status/host-updater ] || echo "updates from the web are off: they need systemd and setup.sh run as root" >&2
 echo "FORGE $VERSION is up: $(sed -n 's/^FORGE_BASE_URL=//p' .env)"

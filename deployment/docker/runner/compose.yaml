@@ -1,0 +1,18 @@
+# ARES runner. It goes on the machine that sends the traffic, never on the FORGE server:
+#   docker load -i image.tar.gz
+#   cp runner.env.example runner.env   # fill it in with what FORGE shows once, in ARES > Runners
+#   docker compose --env-file version.env up -d
+name: forge-runner
+services:
+  runner:
+    image: forge-runner:${RUNNER_VERSION:?use --env-file version.env}
+    restart: unless-stopped
+    env_file: [runner.env]
+    network_mode: host        # the traffic must leave from the addresses of this machine
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    mem_limit: 2g
+    pids_limit: 1024
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }

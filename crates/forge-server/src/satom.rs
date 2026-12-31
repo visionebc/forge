@@ -13,6 +13,10 @@
 //! FortiWebs. FORGE reads back what SATOM did:
 //!   GET /api/v1/forge/deployments -> imports/deploys per FortiWeb (SATOM 4.20+,
 //!   read capability `forge`; a 403/404 is recorded, never fails the sync).
+//!   GET /api/v1/forge/ips -> what the IPS of each FortiGate does with each CVE
+//!   (crate::ips); the detail of a device is read again only when its `revision` moves.
+//!   GET /api/v1/forge/signatures -> Fortinet's own signatures on every device
+//!   (crate::vendor_signatures); a catalogue is read once, however many devices have it.
 //! Each item's `verdict` (SATOM 4.20+: verified = written and re-read, failed =
 //! refused/mismatch/unverified, rolled back) feeds `packages::ingest_deployments`:
 //! a verified deploy is what FORGE releases (`/api/v1/packages/releases`).
@@ -39,9 +43,12 @@ pub fn parse_base(url: &str) -> Result<(String, String)> {
     Ok((u.to_string(), host))
 }
 
+/// The pin must describe the service FORGE talks to, whatever its port.
+pub fn port_of(base: &str) -> u16 { base.rsplit_once(':').and_then(|(_, p)| p.parse().ok()).unwrap_or(443) }
+
 async fn get(st: &AppState, base: &str, token: &str, path: &str) -> Result<(u16, Value, u128)> {
     let t0 = Instant::now();
-    let r = st.http().get(format!("{base}/api/v1/{path}")).bearer_auth(token).timeout(Duration::from_secs(20)).send().await
+    let r = st.http().get(format!("{base}/api/v1/{path}")).bearer_auth(token).timeout(Duration::from_secs(if path.starts_with("forge/evidence") || path.starts_with("forge/ips") || path.starts_with("forge/signatures") { 60 } else { 20 })).send().await
         .map_err(|e| if e.is_connect() || format!("{e:?}").contains("certificate") { anyhow::anyhow!("TLS/connection error: {e}") } else { e.into() })?;
     let code = r.status().as_u16();
     let v: Value = r.json().await.unwrap_or(json!({}));
@@ -51,7 +58,7 @@ async fn get(st: &AppState, base: &str, token: &str, path: &str) -> Result<(u16,
 pub async fn inspect(st: &AppState, url: &str, token: &str) -> Result<Inspect> {
     let (base, host) = parse_base(url)?;
     if !token.starts_with("fmk_") { bail!("fatal: expected a SATOM API token (fmk_…)"); }
-    let fingerprint = tls_fingerprint(&host, 443).await?;
+    let fingerprint = tls_fingerprint(&host, port_of(&base)).await?;
     let (code, v, _) = get(st, &base, token, "ping").await?;
     match code {
         200 => {}
@@ -92,7 +99,7 @@ pub async fn sync(st: &AppState, id: &str) -> Result<()> {
     let Some(token_enc) = token_enc.filter(|_| enabled) else { return Ok(()); };
     let token = st.sbox.open_string(&token_enc)?;
     let (_, host) = parse_base(&base)?;
-    match tls_fingerprint(&host, 443).await {
+    match tls_fingerprint(&host, port_of(&base)).await {
         Ok(fp) if fp == pinned => {}
         Ok(fp) => { set_state(st, id, "trust_error", &format!("certificate changed: pinned {pinned}, now {fp}. Re-authorize to accept the new certificate.")).await?; bail!("fatal: SATOM certificate fingerprint changed"); }
         Err(e) => { set_state(st, id, "degraded", &format!("{e:#}")).await?; return Err(e); }
@@ -134,7 +141,51 @@ pub async fn sync(st: &AppState, id: &str) -> Result<()> {
         let name: String = sqlx::query_scalar("SELECT name FROM integrations WHERE id=$1").bind(id).fetch_one(&st.db).await?;
         crate::packages::ingest_deployments(st, id, &name, items).await?;
     }
+    let err = match ips_sync(st, id, &base, &token).await { Ok(()) => String::new(), Err(e) => format!("{e:#}") };
+    let sigs = match signatures_sync(st, id, &base, &token).await { Ok(()) => String::new(), Err(e) => format!("{e:#}") };
+    sqlx::query("UPDATE integrations SET ips_error=$2, signatures_error=$3 WHERE id=$1").bind(id).bind(&err).bind(&sigs).execute(&st.db).await?;
     Ok(())
+}
+
+/// The IPS of the FortiGates. Like the deployments, an older SATOM or a narrower token only loses this view.
+async fn ips_sync(st: &AppState, id: Uuid, base: &str, token: &str) -> Result<()> {
+    let (code, v, _) = get(st, base, token, "forge/ips").await?;
+    match code {
+        200 => {}
+        404 => bail!("this SATOM does not read the IPS of the FortiGates yet: update it"),
+        401 | 403 => bail!("HTTP {code}: the SATOM token cannot read the IPS (grant the read capability 'forge' or leave the token unrestricted)"),
+        c => bail!("HTTP {c} on /api/v1/forge/ips"),
+    }
+    let items = v["items"].as_array().cloned().unwrap_or_default();
+    for item in &items {
+        let detail = if crate::ips::revision(st, id, item).await? == item["revision"].as_str().unwrap_or("") { None } else {
+            let (code, d, _) = get(st, base, token, &format!("forge/ips?appliance_id={}", item["appliance_id"])).await?;
+            if code != 200 || !d["cves"].is_object() { bail!("HTTP {code} on /api/v1/forge/ips?appliance_id={}", item["appliance_id"]); }
+            Some(d)
+        };
+        crate::ips::store(st, id, item, detail.as_ref()).await?;
+    }
+    crate::ips::forget(st, id, &items).await
+}
+
+/// Fortinet's signatures on every device. An older SATOM or a narrower token only loses this view.
+async fn signatures_sync(st: &AppState, id: Uuid, base: &str, token: &str) -> Result<()> {
+    let (code, v, _) = get(st, base, token, "forge/signatures").await?;
+    match code {
+        200 => {}
+        404 => bail!("this SATOM does not hand over the signatures of the devices yet: update it"),
+        401 | 403 => bail!("HTTP {code}: the SATOM token cannot read the signatures (grant the read capability 'forge' or leave the token unrestricted)"),
+        c => bail!("HTTP {c} on /api/v1/forge/signatures"),
+    }
+    let items = v["items"].as_array().cloned().unwrap_or_default();
+    for item in &items {
+        let cat = item["catalogue"].as_str().unwrap_or("");
+        if cat.is_empty() || crate::vendor_signatures::has(st, cat).await? { continue; }
+        let (code, d, _) = get(st, base, token, &format!("forge/signatures?catalogue={cat}")).await?;
+        if code != 200 || d["signatures"].as_array().is_none_or(|a| a.is_empty()) { bail!("HTTP {code}: no signatures for {}", item["name"]); }
+        crate::vendor_signatures::store(st, cat, &d["signatures"]).await?;
+    }
+    crate::vendor_signatures::devices_of(st, id, &items).await
 }
 
 /// One read call to a paired SATOM, with the same pinned-certificate check as the sync
@@ -144,7 +195,7 @@ pub async fn call(st: &AppState, id: Uuid, path: &str) -> Result<(u16, Value)> {
         sqlx::query_as("SELECT base_url, token_enc, tls_fingerprint, enabled FROM integrations WHERE id=$1").bind(id).fetch_one(&st.db).await?;
     let Some(token_enc) = token_enc.filter(|_| enabled) else { bail!("the SATOM pairing is disabled or has no token") };
     let (_, host) = parse_base(&base)?;
-    let fp = tls_fingerprint(&host, 443).await?;
+    let fp = tls_fingerprint(&host, port_of(&base)).await?;
     if fp != pinned { bail!("SATOM certificate changed (pinned {pinned}, now {fp}): re-authorize the pairing"); }
     let (code, v, _) = get(st, &base, &st.sbox.open_string(&token_enc)?, path).await?;
     Ok((code, v))

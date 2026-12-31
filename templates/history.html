@@ -12,7 +12,7 @@
   <th>{{ m.coltext("f_status", "status", q.f_status) }}</th><th></th><th></th>
   <th>{{ m.colsel("f_scope", "scope", [["in","in scope"],["out","out of scope"],["blocked","blocked"]], q.f_scope) }}</th></tr></thead><tbody>
 {% for r in rows %}<tr>
-  <td class="small">{{ r.at|ts }}</td><td class="small">{{ r.tool }}</td><td class="mono">{{ r.method }}</td>
+  <td class="small">{{ r.at|ts }}</td><td class="small nowrap">{{ r.tool }}</td><td class="mono">{{ r.method }}</td>
   <td class="mono small"><a href="/manual/flow/{{ r.id }}">{{ r.host }}:{{ r.port }}</a></td>
   <td class="mono small">{{ r.path }}</td>
   <td>{% if r.status %}{{ r.status }}{% else %}<span class="muted">—</span>{% endif %}</td>

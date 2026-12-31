@@ -8,6 +8,9 @@ mkdir -p "$OUT"
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 LOG="$OUT/test-$TS.log"
 cd "$REPO"
+# The ARES test runs the real runner against this FORGE; the runner only accepts https:// or a host called "forge".
+getent hosts forge >/dev/null || echo "127.0.0.1 forge" >> /etc/hosts
+/root/.cargo/bin/cargo build --release -p forge-runner || exit 1
 FORGE_TEST_CONFIG=/etc/forge/forge-test.toml FORGE_CONFIG=/etc/forge/forge-test.toml \
   /root/.cargo/bin/cargo test --workspace --release -- --test-threads=1 2>&1 | tee "$LOG"
 RC=${PIPESTATUS[0]}

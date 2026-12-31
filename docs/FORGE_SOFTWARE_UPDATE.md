@@ -44,20 +44,20 @@ without permissions.
 
 ```mermaid
 sequenceDiagram
-  participant A as Admin (browser)
-  participant W as forge serve (user forge)
+  participant A as Admin<br/>browser
+  participant W as forge serve<br/>user forge
   participant P as forge-updater.path
-  participant R as forge update-run (root)
-  A->>W: upload forge-update-<v>.tar.gz
-  W->>W: preflight (layout, signature, hashes, version rules)
+  participant R as forge update-run<br/>root
+  A->>W: Upload the package
+  W->>W: Preflight: layout, signature, hashes, version rules
   A->>W: Apply
-  W->>W: preflight again, write update-requests/<id>.json
-  P->>R: start runner
-  R->>R: copy to /var/lib/forge-update/<id> (0700), extract, verify signature + every sha256, version rules
-  R->>R: backup.sh (pg_dump + secrets), snapshot binary + trees
-  R->>R: install trees + binary, restart forge, health check = new version
-  R-->>W: update-status/<id>.json (steps, result)
-  Note over R: any failure after install → restore snapshot, restart, health check (rolled_back, recovered)
+  W->>P: Preflight again, then write the request file
+  P->>R: Start the runner
+  R->>R: Copy to a root-only directory, verify again
+  R->>R: Backup, then snapshot of binary and files
+  R->>R: Install, restart, check the new version
+  Note over R: Any failure restores the snapshot and restarts
+  R-->>W: Status file with every step
 ```
 
 **Package** `forge-update-<version>.tar.gz`: one top directory `forge-update-<version>/` with
@@ -65,6 +65,21 @@ sequenceDiagram
 min_from_version, notes, `files {path: sha256}`), `manifest.sig` (base64 Ed25519 over the exact
 manifest bytes) and `payload/` (`bin/forge`, `templates/`, `static/`, `docs/`, `scripts/`,
 `deployment/`). Only regular files; an unlisted, missing or changed file rejects the package.
+
+**In Docker** the package is the file FORGE is installed with, `forge-docker-<version>.tar`: the same manifest (with
+`target: docker`) and signature, beside the files of the stack and without `payload/`. The root half is
+`deployment/docker/updater.sh` on the host, started by `<project>-docker-updater.path`:
+
+| Step | What it does |
+|---|---|
+| copy the package | regular file only, into `updates/work/` (0700, root) |
+| verify | `forge update-verify` of the **installed** image, without network and with the **installed** `update-keys` |
+| back up the database | `pg_dump` into `backups/`, refused if the dump holds fewer than 10 tables |
+| replace the files, start, check | files of the package, `setup.sh <version>`, `/healthz` must report the new version |
+| go back | after a failure in the previous row: old files, `setup.sh <previous>`, `/healthz` |
+
+The container has no Docker socket. It writes `updates/staging/` and `updates/requests/`; `updates/status/` is mounted
+read-only, so a queued update is the request file itself.
 
 **Version rules**: newer = upgrade (respecting `min_from_version`); same = reinstall and older =
 downgrade, both only with "allow reinstall / downgrade" ticked.
@@ -79,7 +94,10 @@ running on the newer schema (the migrator ignores migrations it does not know).
 forge update-keygen /etc/forge/update-signing.key   # once; prints the public key line
 echo '<printed line>' >> /etc/forge/update-keys      # on every node that should accept the packages
 FORGE_UPDATE_NOTES="what changed" bash scripts/build-update.sh   # -> dist/forge-update-<version>.tar.gz
+FORGE_UPDATE_NOTES="what changed" bash scripts/build-docker.sh   # -> dist/forge-docker-<version>.tar, signed with the same key
 ```
+
+For Docker the trusted keys are in `deployment/docker/update-keys`. If you build your own packages, put your public key there before you build.
 
 **Runner units**: `deployment/forge-updater.path` (watches `/var/lib/forge/update-requests/*.json`)
 → `deployment/forge-updater.service` (oneshot, root, `forge update-run`, 30 min timeout). Installed and

@@ -44,56 +44,31 @@ The module map with dependencies is generated at [/docs/dev/modules](/docs/dev/m
 ## Diagram A: system architecture and authentication boundaries
 
 ```mermaid
-flowchart LR
-  subgraph Clients
-    B((Browser user))
-    T((API client / Pentest))
+flowchart TB
+  B([Browser user]) -->|HTTPS| P[Reverse proxy<br/>TLS termination]
+  T([API client / Pentest]) -->|HTTPS, key| P
+  P --> N[nginx :8080] --> MW
+  subgraph Proc["forge serve · user forge · 127.0.0.1:8090"]
+    MW[Router layers<br/>size limit, headers, trace] --> WEB[HTML routes<br/>cookie, CSRF, permission]
+    MW --> API["/api/v1<br/>key or session"]
+    JOBS[3 job workers<br/>+ scheduler]
+    WEB & API & JOBS --> CORE[forge-core<br/>pure logic]
   end
-  subgraph Edge
-    P[Reverse proxy<br/>TLS termination]
-    N[nginx :8080<br/>deployment/nginx-forge.conf]
+  CORE ~~~ DB[(PostgreSQL<br/>data + job queue)]
+  WEB & API & JOBS --> DB
+  WEB -->|update request| RUN[forge update-run<br/>root: installs,<br/>restarts, checks]
+  JOBS --> OUT
+  DB ~~~ OUT
+  subgraph OUT[Reached by the workers]
+    direction LR
+    DOCK[Docker lab<br/>no network] ~~~ FWB[Lab FortiWeb<br/>pinned TLS] ~~~ SRC[KEV · EPSS<br/>NVD] ~~~ AIP[AI<br/>providers] ~~~ SAT[SATOM<br/>read key]
   end
-  subgraph Proc["forge serve, user forge, 127.0.0.1:8090"]
-    MW[Router layers<br/>body limit · security headers · trace]
-    WEB[HTML routes<br/>session cookie + CSRF + permission]
-    API["/api/v1<br/>Bearer token or session"]
-    JOBS[Job workers x3 + scheduler]
-    CORE[forge-core<br/>pure logic]
-  end
-  DB[(PostgreSQL forge)]
-  FS[("/var/lib/forge<br/>update-staging · update-requests · update-status · lab · backups")]
-  KEY["/etc/forge<br/>forge.toml · secret.key · update-keys"]
-  RUN[forge update-run<br/>root, oneshot]
-  DOCK[Docker daemon<br/>lab containers --network none]
-  KEV[CISA KEV]
-  EPSS[FIRST EPSS]
-  NVD[NVD API 2.0]
-  FWB[Lab FortiWeb<br/>REST, pinned fingerprint]
-  AIP[AI providers<br/>ollama · openai-compatible · anthropic]
-  SAT[SATOM /api/v1<br/>read token, pinned fingerprint]
-
-  B -->|HTTPS| P --> N --> MW
-  T -->|HTTPS Bearer forge_id_secret| P
-  MW --> WEB
-  MW --> API
-  WEB --> CORE
-  API --> CORE
-  WEB --> DB
-  API --> DB
-  WEB -->|stage package, write request JSON| FS
-  JOBS --> DB
-  JOBS --> CORE
-  JOBS -->|docker CLI| DOCK
-  JOBS -->|HTTPS| KEV
-  JOBS -->|HTTPS| EPSS
-  JOBS -->|HTTPS, ~6.5 s gap| NVD
-  JOBS -->|HTTPS, invalid certs accepted after pin check| FWB
-  JOBS -->|HTTP or HTTPS| AIP
-  JOBS -->|HTTPS WebPKI + pin check| SAT
-  Proc -->|reads| KEY
-  FS -->|forge-updater.path| RUN
-  RUN -->|systemctl restart forge, GET /healthz| Proc
-  RUN -->|reads update-keys| KEY
+  class B,T human
+  class P,OUT,SRC,AIP,SAT ext
+  class N,Proc,MW,WEB,API,JOBS,CORE app
+  class DB data
+  class DOCK,FWB lab
+  class RUN root
 ```
 
 Authentication boundaries, as the code implements them:
@@ -147,37 +122,32 @@ Details per flow, including tables and validation points, are in [FORGE_DATA_FLO
 - Database: local PostgreSQL. The role `forge` owns the databases `forge` and `forge_test` (`scripts/install.sh:28-33`).
 - Startup and runtime behaviour: see [FORGE_EXECUTION_FLOW](FORGE_EXECUTION_FLOW.md).
 
-### Diagram G: deployment
+### Diagram G: deployment (native install)
+
+With Docker the same binary runs in a container, and a small root service on the host applies the updates: see [Docker deployment](FORGE_DOCKER.md).
 
 ```mermaid
 flowchart TB
-  U((Users / API clients)) -->|HTTPS| PX[Reverse proxy<br/>TLS termination]
+  U([Users / API clients]) -->|HTTPS| PX[Reverse proxy<br/>TLS termination] -->|HTTP| NG
   subgraph HOST[Server]
-    NG[nginx :8080<br/>client_max_body_size 8m<br/>128m for /settings/update/upload<br/>/static/ served from /opt/forge/static]
-    subgraph SD[systemd]
-      FS1[forge.service<br/>User=forge, SupplementaryGroups=docker<br/>ExecStart=/usr/local/bin/forge serve<br/>NoNewPrivileges, PrivateTmp, UMask=0027]
-      UP[forge-updater.path<br/>PathExistsGlob=/var/lib/forge/update-requests/*.json]
-      US[forge-updater.service<br/>Type=oneshot, User=root<br/>ExecStart=/usr/local/bin/forge update-run]
-    end
-    APP[forge serve<br/>127.0.0.1:8090]
-    PG[(PostgreSQL 127.0.0.1:5432<br/>DBs forge, forge_test)]
-    DK[Docker daemon<br/>lab containers]
-    DATA["/var/lib/forge 0750 forge<br/>lab · test-results · backups<br/>update-staging · update-requests · update-status"]
-    WORK["/var/lib/forge-update 0700 root"]
-    ETC["/etc/forge 0750 root:forge"]
-    OPT["/opt/forge<br/>templates · static · docs · scripts · deployment"]
+    NG[nginx :8080<br/>8 MB per request, 128 MB for updates] --> APP[forge.service<br/>forge serve, user forge, :8090]
+    APP --> PG[(PostgreSQL<br/>forge, forge_test)]
+    APP -->|docker CLI| DK[Docker daemon<br/>lab containers]
+    APP -->|reads| ETC["/etc/forge<br/>config, keys"]
+    APP -->|reads| OPT["/opt/forge<br/>templates, static, docs"]
+    APP --> DATA["/var/lib/forge<br/>lab, backups, update files"]
+    DATA -.->|request file| UP[forge-updater.path]
+    UP --> US[forge-updater.service<br/>forge update-run, root]
+    US -->|own copy| WORK["/var/lib/forge-update<br/>0700 root"]
+    US -.->|install| OPT
+    US -.->|restart, health check| APP
   end
-  PX -->|HTTP| NG -->|proxy_pass| APP
-  FS1 --> APP
-  APP --> PG
-  APP -->|docker CLI| DK
-  APP --> DATA
-  APP -->|reads| ETC
-  APP -->|reads templates, docs| OPT
-  DATA -. request file .-> UP --> US
-  US --> WORK
-  US -->|backup.sh, install trees, systemctl restart forge| OPT
-  US --> FS1
+  class U human
+  class PX ext
+  class HOST,NG,APP app
+  class PG,ETC,OPT,DATA,WORK data
+  class DK lab
+  class UP,US root
 ```
 
 Evidence: `deployment/forge.service:7-19`, `deployment/forge-updater.path:5-7`, `deployment/forge-updater.service:5-11`, `deployment/nginx-forge.conf:2-30`, `scripts/install.sh:11-15`, `:35-73`. The hostname `forge.example.com` is the default `base_url` (`crates/forge-server/src/state.rs:39`).

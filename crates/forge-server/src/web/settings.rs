@@ -6,7 +6,7 @@
 use crate::auth::{self, User};
 use crate::state::{shown, field, flash, list, render, setting, to, uuid, AppError, AppState, Form, R};
 use crate::{audit, update};
-use axum::body::Bytes;
+use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Json};
@@ -189,7 +189,9 @@ pub async fn signing_revoke(State(st): State<AppState>, jar: CookieJar, Path(kid
 // --------------------------------------------------------- software update ---
 
 fn busy(st: &AppState) -> Option<String> {
-    update::recent(&st.cfg, 10).into_iter().find(|s| matches!(s["state"].as_str(), Some("queued" | "running"))).and_then(|s| s["id"].as_str().map(String::from))
+    // A run cut short (the server lost power) stays "running" for ever: after an hour it no longer blocks.
+    let fresh = |s: &Value| s["updated_at"].as_str().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).is_none_or(|t| (chrono::Utc::now() - t.to_utc()).num_minutes() < 60);
+    update::recent(&st.cfg, 10).into_iter().find(|s| matches!(s["state"].as_str(), Some("queued" | "running")) && fresh(s)).and_then(|s| s["id"].as_str().map(String::from))
 }
 
 pub async fn update_page(State(st): State<AppState>, jar: CookieJar, Query(q): Query<Form>) -> R {
@@ -199,7 +201,7 @@ pub async fn update_page(State(st): State<AppState>, jar: CookieJar, Query(q): Q
         Ok(k) => json!({"ok": true, "ids": k.iter().map(update::key_id).collect::<Vec<_>>()}),
         Err(e) => json!({"ok": false, "error": format!("{e:#}")}),
     };
-    let runner = crate::state::runner_state("forge-updater.path");
+    let runner = update::runner(cfg);
     let mut staged = Vec::new();
     if let Ok(rd) = std::fs::read_dir(update::staging_dir(cfg)) {
         for e in rd.flatten() {
@@ -215,21 +217,25 @@ pub async fn update_page(State(st): State<AppState>, jar: CookieJar, Query(q): Q
     let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default().trim().to_string();
     let bin = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
     let watch = q.get("watch").filter(|w| update::valid_id(w)).cloned().or_else(|| busy(&st));
-    render(&st, Some(&u), "settings/update.html", json!({"section": "update", "host": host, "bin": bin, "keys": keys, "runner": runner,
+    render(&st, Some(&u), "settings/update.html", json!({"section": "update", "docker": crate::state::in_docker(), "host": host, "bin": bin, "keys": keys, "runner": runner,
         "staged": staged, "recent": update::recent(cfg, 20), "watch": watch, "msg": q.get("msg")}))
 }
 
-/// Raw-body upload (JS `fetch`, header X-CSRF-Token, `?name=forge-update-<v>.tar.gz`).
-pub async fn update_upload(State(st): State<AppState>, jar: CookieJar, h: HeaderMap, Query(q): Query<Form>, body: Bytes) -> R {
+const MAX_PACKAGE: usize = 512 * 1024 * 1024;
+
+/// Raw-body upload (JS `fetch`, header X-CSRF-Token, `?name=<package file>`). The body is read after the permission check.
+pub async fn update_upload(State(st): State<AppState>, jar: CookieJar, h: HeaderMap, Query(q): Query<Form>, body: Body) -> R {
     let u = admin(&st, &jar).await?;
     u.check_csrf(h.get("x-csrf-token").and_then(|v| v.to_str().ok()).unwrap_or(""))?;
     let name = field(&q, "name").to_string();
-    if !update::valid_name(&name) { return Err(AppError::bad("file name must be forge-update-<version>.tar.gz")); }
+    if !update::valid_name(&name) { return Err(AppError::bad("the file must be forge-docker-<version>.tar (Docker) or forge-update-<version>.tar.gz")); }
+    // shortcut: held in memory (a package is about 150 MB, the container has 3 GB); write it in pieces if packages grow.
+    let body = axum::body::to_bytes(body, MAX_PACKAGE).await.map_err(|_| AppError::bad("upload cut short, or larger than 512 MB"))?;
     if body.len() < 1024 { return Err(AppError::bad("empty or truncated upload")); }
     let dir = update::staging_dir(&st.cfg);
     let tmp = dir.join(format!(".upload-{}", auth::random_hex(6)));
-    std::fs::write(&tmp, &body)?;
-    std::fs::rename(&tmp, dir.join(&name))?;
+    tokio::fs::write(&tmp, &body).await?;
+    tokio::fs::rename(&tmp, dir.join(&name)).await?;
     let cfg = st.cfg.clone();
     let n2 = name.clone();
     let pf = tokio::task::spawn_blocking(move || update::preflight(&cfg, &n2, false)).await?;
@@ -242,7 +248,6 @@ pub async fn update_apply(State(st): State<AppState>, jar: CookieJar, AxForm(f):
     let u = admin_post(&st, &jar, &f).await?;
     u.need("system.update")?;
     let back = "/settings/update";
-    if crate::state::runner_state("forge-updater.path") == "docker" { return Ok(flash(back, "not applied — in Docker, FORGE is updated by starting the new image")); }
     let name = field(&f, "name").to_string();
     if let Some(id) = busy(&st) { return Ok(flash(&format!("{back}?watch={id}"), "an update is already queued or running")); }
     let allow = field(&f, "allow_downgrade") == "on";
@@ -254,6 +259,7 @@ pub async fn update_apply(State(st): State<AppState>, jar: CookieJar, AxForm(f):
         let why = pf["checks"].as_array().and_then(|c| c.iter().find(|c| c["ok"] != json!(true))).map(|c| format!("{}: {}", c["label"].as_str().unwrap_or(""), c["detail"].as_str().unwrap_or(""))).unwrap_or_default();
         return Ok(flash(back, &format!("not applied — {why}")));
     }
+    if crate::state::in_docker() && update::runner(&st.cfg) != "active" { return Ok(flash(back, "not applied — the update service is not installed: run sudo ./setup.sh in the folder of FORGE on the server")); }
     let id = update::enqueue(&st.cfg, &name, allow, &u.username)?;
     audit::log(&st.db, Some(u.id), "user", "update.apply", "update_package", &name, json!({"request": id, "allow_downgrade": allow, "version": pf["manifest"]["version"], "kind": pf["kind"]})).await?;
     Ok(to(&format!("{back}?watch={id}")))

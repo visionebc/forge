@@ -59,6 +59,7 @@ migrations/             SQL, applied at start (sqlx, embedded at compile time)
 templates/ static/      minijinja templates (settings/ = Settings area), CSS, vanilla JS, vendored assets (offline)
 schemas/                JSON Schema of forge.signature/1
 docs/                   this Documentation Center (Markdown; `<!-- group: … -->` sets the index group);
+                        MANUAL_*.md = user manual, `<!-- screen: x.html -->` = the ⓘ help of that screen;
                         docs/devref/ = human notes for the generated reference
 deployment/ scripts/    systemd units (forge, forge-updater.path/.service), nginx; install/redeploy/test/backup/restore/build-update
 ```

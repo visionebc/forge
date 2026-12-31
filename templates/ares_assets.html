@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% import "ares_m.html" as x %}{% set active = "ares" %}
+{% block title %}ARES assets{% endblock %}
+{% block content %}
+{{ x.head("ARES assets", "assets", ares, csrf, me) }}
+<p class="muted">What may be tested. Each asset belongs to an <a href="/engagements">engagement</a>: without its authorisation and scope nothing is sent. Only lab and test systems.</p>
+{% if 'range.assets' in me.perms %}<div class="f-actions" style="margin-bottom:.8rem"><a class="btn-f" href="/ares/assets/new"><i class="bi bi-plus-lg" aria-hidden="true"></i>New asset</a></div>{% endif %}
+<div class="f-card f-scroll"><table class="f-table f-wide"><thead><tr><th>Asset</th><th>Address</th><th>Platform</th><th>Engagement</th><th>Log read from</th><th>Tests</th><th>Last</th><th></th></tr></thead><tbody>
+{% for a in rows %}<tr><td><a href="/ares/assets/{{ a.id }}">{{ a.name }}</a>{% if not a.enabled %} <span class="badge-f b-neutral">disabled</span>{% endif %}</td><td class="mono small">{{ a.base_url }}</td><td>{{ a.platform }}<div class="muted small">{{ a.device or "" }} {{ a.firmware or "" }}</div></td><td><a href="/engagements/{{ a.engagement_id }}">{{ a.engagement }}</a></td><td>{{ {"satom":"SATOM","runner":"the runner","none":"not read"}[a.log_source] }}</td><td>{{ a.runs }}</td><td>{% if a.last %}<a href="/ares/runs/{{ a.last.id }}">{{ x.verdict(a.last.verdict) or m.state(a.last.status) }}</a>{% else %}<span class="muted small">never</span>{% endif %}</td>
+<td class="f-td-actions">{% if 'range.assets' in me.perms %}<form method="post" action="/ares/assets/{{ a.id }}/toggle" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-f">{{ "Disable" if a.enabled else "Enable" }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8"><div class="f-empty">No assets yet.</div></td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

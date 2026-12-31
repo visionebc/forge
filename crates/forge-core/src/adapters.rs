@@ -121,13 +121,22 @@ pub fn seclang(sig: &Signature, engine: Engine, rule_id: u32, tag: &str) -> Rend
             Operator::Lt => "@lt",
         };
         let neg = if c.negate { "!" } else { "" };
-        let arg = format!("{neg}{op} {}", value.replace('"', "\\\""));
+        // `\"` already reads as a quote in a regular expression; escaping it again would end the argument.
+        let mut quoted = String::new();
+        for (at, ch) in value.char_indices() {
+            if ch == '"' {
+                if value[..at].chars().rev().take_while(|c| *c == '\\').count() % 2 == 0 { quoted.push('\\'); }
+                else if c.operator != Operator::Rx { unsupported.push(format!("conditions[{i}]: a backslash followed by a quote cannot be written for a plain-text operator")); }
+            }
+            quoted.push(ch);
+        }
+        let arg = format!("{neg}{op} {quoted}");
         let mut acts: Vec<String> = Vec::new();
         if i == 0 {
             acts.push(format!("id:{rule_id}"));
             acts.push(format!("phase:{phase}"));
             acts.push(match sig.action { Action::Block => "deny,status:403,log".into(), Action::Alert => "pass,log".into() });
-            acts.push(format!("msg:'FORGE {}'", sig.name.replace('\'', "\\'")));
+            acts.push(format!("msg:'FORGE {}'", sig.name.replace('\\', "").replace('"', "'").replace('\'', "\\'")));
             acts.push(format!("tag:'{tag}'"));
             acts.push(format!("severity:'{}'", seclang_sev(sig.severity)));
         }
@@ -648,6 +657,16 @@ mod tests {
     fn sqli() -> Signature {
         sig(json!({"schema": "forge.signature/1", "name": "SQLi union", "severity": "high", "action": "block",
             "conditions": [{"target": "args_values", "operator": "rx", "value": "union\\s+select", "case_insensitive": true, "transforms": ["url_decode"]}]}))
+    }
+
+    #[test]
+    fn seclang_quotes_cannot_leave_their_argument() {
+        let mk = |op: &str, value: &str| seclang(&sig(json!({"schema": "forge.signature/1", "name": "it's \"quoted\"", "severity": "high", "action": "block",
+            "conditions": [{"target": "args_values", "operator": op, "value": value}]})), Engine::Modsecurity, 1, "t");
+        assert!(mk("rx", "a\"b").text.contains("@rx a\\\"b\""));
+        assert!(mk("rx", "a\\\"b").text.contains("@rx a\\\"b\""), "already escaped: not twice");
+        assert!(!mk("contains", "a\\\"b").exportable() && mk("contains", "a\"b").exportable());
+        assert!(mk("rx", "x").text.contains("msg:'FORGE it\\'s \\'quoted\\''"), "{}", mk("rx", "x").text);
     }
 
     #[test]

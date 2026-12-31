@@ -33,7 +33,8 @@ It is also inside the application, in **Docs**.
 |---|---|
 | [Docker: install, update, backup](docs/FORGE_DOCKER.md) | Whoever runs the server |
 | [Product overview](docs/FORGE_PRODUCT_OVERVIEW.md) · [Features](docs/FORGE_PRODUCT_FEATURES.md) | What it does |
-| [User guide](docs/FORGE_USER_GUIDE.md) · [Manual Lab](docs/FORGE_MANUAL_LAB.md) | Daily work |
+| [User manual](docs/MANUAL_START.md) · [Manual Lab](docs/FORGE_MANUAL_LAB.md) | Daily work |
+| [ARES](docs/FORGE_ARES.md) | Proving that the protection acts |
 | [Signature format](docs/FORGE_SIGNATURE_FORMAT.md) · [Device controls](docs/FORGE_CONTROL_FORMAT.md) | Writing protections |
 | [AI providers](docs/FORGE_AI_PROVIDER_GUIDE.md) · [Agents](docs/FORGE_AI_AGENT_REFERENCE.md) | Connecting a model |
 | [API](docs/FORGE_API_REFERENCE.md) | Other products |
@@ -50,4 +51,4 @@ scripts/dev-docker.sh bash scripts/run-tests.sh
 
 ## License
 
-All rights reserved. See [LICENSE](LICENSE). FortiWeb, FortiGate and FortiADC are trademarks of Fortinet, Inc.; FORGE is not affiliated with it.
+[Elastic License 2.0](LICENSE): use it, change it and run it in your own organisation, also in production and for commercial work. You may not offer it to others as a hosted or managed service. FortiWeb, FortiGate and FortiADC are trademarks of Fortinet, Inc.; FORGE is not affiliated with it.

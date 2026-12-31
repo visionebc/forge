@@ -4,15 +4,16 @@
 {% block doc %}
 <h1>Background processes, scheduler &amp; services</h1>
 <p class="muted">Everything that runs without a user click. Narrative and sequence diagrams: <a href="/docs/FORGE_EXECUTION_FLOW">Execution flow</a>.</p>
-<pre class="mermaid">graph LR
-  S[systemd forge.service] --> M[forge serve]
-  M --> H[HTTP router]
-  M --> W[job workers jobs::start]
-  W --> Q[(jobs table)]
-  H -->|enqueue| Q
-  SC[scheduler loop] -->|enqueue_once| Q
-  P[forge-updater.path] -->|request json| U[forge-updater.service: forge update-run as root]
-  U -->|restart| S
+<pre class="mermaid">flowchart LR
+  H[Web and API] --&gt;|enqueue| Q[(jobs table)]
+  SC[Scheduler&lt;br/&gt;every 10 min] --&gt;|enqueue_once| Q
+  Q --&gt; W[3 job workers]
+  H --&gt;|update request| P[forge-updater.path]
+  P --&gt; U[forge update-run&lt;br/&gt;root, native install]
+  U -.-&gt;|restart| H
+  class H,SC,W app
+  class Q data
+  class P,U root
 </pre>
 <section class="f-card" id="units"><h2>systemd units (deployment/)</h2>{% for u in units %}<details><summary class="mono">{{ u.name }}</summary><pre class="small">{{ u.content }}</pre></details>{% endfor %}</section>
 <section class="f-card f-scroll" id="jobs"><h2>Job kinds (persisted queue)</h2><table class="f-table"><thead><tr><th>Kind</th><th>Dispatched to</th><th>Enqueued by</th><th>jobs.rs line</th></tr></thead><tbody>

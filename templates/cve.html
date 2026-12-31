@@ -31,6 +31,18 @@
       <label class="f" for="mce">Evidence (required for an override)</label><textarea class="form-f" id="mce" name="evidence" rows="2"></textarea>
       <button class="btn-f" style="margin-top:.5rem">Save classification</button></form>{% endif %}
   </section>
+  <section class="f-card" id="ips"><h2>FortiGate IPS</h2>
+    <p class="muted small">What each FortiGate does with it today, read by SATOM every hour. It covers only what crosses the FortiGate, and it does not replace the patch.</p>
+    {% for r in ips %}<div style="margin:.5rem 0"><b>{{ r.device }}</b> {{ m.ips_state(r.state) }}
+      {% for g in r.signatures %}<div class="small">{{ g.name }} <span class="muted">{{ g.severity }}{{ " · made with FORGE" if g.custom }}</span></div>{% endfor %}
+      {% if r.zones %}<div class="small">{{ m.ips_zones(r.zones) }}</div>{% endif %}<div class="small">{{ m.ips_next(r, me) }}</div></div>
+    {% else %}<p class="muted small">No FortiGate read yet. <a href="/ips">FortiGate IPS</a></p>{% endfor %}
+  </section>
+  <section class="f-card" id="fortinet"><h2>FortiWeb and FortiADC signatures</h2>
+    <p class="muted small">Signatures of Fortinet that name this CVE and are already in your devices. FORGE does not know if a policy uses them: check it in SATOM.</p>
+    {% for r in fortinet %}<div style="margin:.4rem 0"><b>{{ m.product(r.kind) }}</b> {{ r.name }} <span class="muted small">{{ "IPS" if r.family == "ips" else "web" }} · <a class="mono" href="/vendor-signatures?f_id={{ r.sig_id }}">{{ r.sig_id }}</a>{{ " · " ~ r.severity if r.severity }}</span><div class="small muted">{{ r.devices }}</div></div>
+    {% else %}<p class="muted small">None of them names it. <a href="/vendor-signatures">Fortinet signatures</a></p>{% endfor %}
+  </section>
   <section class="f-card"><h2>Controls that answer it</h2>
     <p class="muted small">From its CWE. A starting point: read the advisory before choosing one.</p>
     {% for k in suggested %}<div class="small" style="margin:.3rem 0"><b>{{ k.product }}</b> · {% if 'signatures.edit' in me.perms and k.mode != "recommend" %}<a href="/signatures/new?kind={{ k.kind }}&amp;cve={{ c.id }}">{{ k.title }}</a>{% else %}{{ k.title }}{% endif %}<div class="muted">{{ k.native or k.use }}</div></div>{% else %}<p class="muted small">No CWE on record.</p>{% endfor %}

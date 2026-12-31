@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% import "ares_m.html" as x %}{% set active = "ares" %}
+{% block title %}{{ a.name or "New asset" }}{% endblock %}
+{% block content %}
+{{ x.head(a.name or "New asset", "assets", ares, csrf, me) }}
+{% if a.id %}<div class="f-grid two">
+<section class="f-card"><h2>Proven protection</h2>{% if cover %}<table class="f-table"><thead><tr><th>Check</th><th>Result</th><th>Tested</th></tr></thead><tbody>{% for c in cover %}<tr><td>{{ c.check }}</td><td><a href="/ares/runs/{{ c.run_id }}">{{ x.verdict(c.verdict) }}</a></td><td class="small">{{ c.at|ts }}{% if c.stale %}<div class="b-warn">repeat it: {{ c.stale }}</div>{% endif %}</td></tr>{% endfor %}</tbody></table>{% else %}<div class="f-empty">No conclusive security check yet.</div>{% endif %}
+<div class="f-actions">{% if 'range.run' in me.perms %}<a class="btn-f" href="/ares/new?asset={{ a.id }}">Test this asset</a>{% endif %}</div></section>
+<section class="f-card"><h2>The same test over time</h2>{% for c in charts %}{{ x.chart(c) }}{% else %}<div class="f-empty">Repeat a load test to see its trend here.</div>{% endfor %}</section></div>{% endif %}
+{% if 'range.assets' in me.perms %}
+<form method="post" action="/ares/assets{% if a.id %}/{{ a.id }}{% endif %}" class="f-card"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Settings</h2>
+<div class="f-grid two"><div>
+  <label class="f" for="name">Name</label><input class="form-f" id="name" name="name" value="{{ a.name }}" required minlength="3" maxlength="80">
+  <label class="f" for="eng">Engagement that authorises the tests</label><select class="form-f" id="eng" name="engagement_id" required><option value="">choose…</option>{% for e in engagements %}<option value="{{ e.id }}" {% if e.id == a.engagement_id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}</select>
+  <label class="f" for="url">Address, through the device</label><input class="form-f mono" id="url" name="base_url" value="{{ a.base_url }}" placeholder="https://app.lab.example:443" required>
+  <p class="muted small">http, https, tcp, udp or dns. It has to be in the scope of the engagement and resolve to a private address.</p>
+  <label class="f" for="direct">Direct address of the ARES target <span class="muted">(without the device)</span></label><input class="form-f mono" id="direct" name="direct_url" value="{{ a.direct_url }}" placeholder="http://10.0.40.10:8080">
+  <p class="muted small">Used to calibrate the generator. Without it a load test is never “passed”.</p>
+  <label class="f" for="servers">ARES targets behind the device</label><input class="form-f mono" id="servers" name="servers" value="{{ a.servers|join(', ') }}" placeholder="10.0.40.10, 10.0.40.11">
+  <p class="muted small">Addresses of <code>forge-runner target</code>. They say what arrived, and simulate a failure when a test asks for it.</p>
+</div><div>
+  <label class="f" for="pl">Platform</label><select class="form-f" id="pl" name="platform">{% for p in platforms %}<option {% if p == a.platform %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+  <label class="f" for="env">Environment</label><select class="form-f" id="env" name="environment"><option value="lab">lab</option><option value="test" {% if a.environment == "test" %}selected{% endif %}>test</option></select>
+  <label class="f-check"><input type="checkbox" name="must_block" {% if a.must_block %}checked{% endif %}> The policy must <b>block</b> (off: it only has to detect)</label>
+  <label class="f" for="log">Log of the device</label><select class="form-f" id="log" name="log_source">{% for v, t in [["satom","read through SATOM"],["runner","read by the runner (ModSecurity or Coraza beside it)"],["none","not read: a block cannot be proven"]] %}<option value="{{ v }}" {% if v == a.log_source %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+  <label class="f" for="dev">Device in SATOM</label><select class="form-f" id="dev" name="device"><option value="">none</option>{% for d in devices %}<option value="{{ d.integration_id }}|{{ d.remote_id }}" {% if d.integration_id == a.integration_id and d.remote_id == a.appliance %}selected{% endif %}>{{ d.name }} · {{ d.kind }} · {{ d.firmware }} ({{ d.satom }})</option>{% endfor %}</select>
+  <label class="f" for="pol">Server policy (FortiWeb) or virtual server (FortiADC)</label><input class="form-f mono" id="pol" name="policy" value="{{ a.policy or '' }}" maxlength="128">
+  <p class="muted small">SATOM fingerprints it with everything it refers to: when it changes, FORGE asks for the proof again.</p>
+  <label class="f" for="rps">Requests per second the device is known to take</label><input class="form-f" id="rps" name="known_rps" type="number" min="1" value="{{ a.known_rps or '' }}">
+  <p class="muted small">Every plan then says what share of it a test uses.</p>
+</div></div>
+<details {% if a.openapi %}open{% endif %}><summary>OpenAPI document (JSON), for API tests</summary><textarea class="form-f" name="openapi" rows="8" spellcheck="false" aria-label="OpenAPI document">{% if a.openapi %}{{ a.openapi|tojson }}{% endif %}</textarea></details>
+<div class="f-actions"><button class="btn-f primary"><i class="bi bi-save" aria-hidden="true"></i>Save</button></div></form>
+{% endif %}
+{% if a.id %}<section class="f-card"><h2>Tests of this asset</h2>{{ x.rows(runs, m, "No test yet.") }}</section>{% endif %}
+{% endblock %}

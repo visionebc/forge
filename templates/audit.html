@@ -3,8 +3,10 @@
 {% block settings %}
 <h1>Audit trail</h1>
 <p class="muted">Append-only record of every state-changing action by users, AI agents, the system and integrations (latest 300).</p>
+{% if chain.broken %}<div class="flash" role="alert"><b>The chain breaks at row {{ chain.broken }}.</b> That row, or one next to it, was changed, deleted or added outside FORGE. Compare it with a backup.</div>
+{% elif chain.rows %}<p class="small"><span class="badge-f b-ok"><i class="bi bi-check2" aria-hidden="true"></i>chain intact</span> {{ chain.rows }} rows, each one tied to the one before. Last row {{ chain.last }}: <span class="mono">{{ chain.head }}</span>. FORGE's service log has a copy of every hash.</p>{% endif %}
 <form class="row-f f-card" method="get"><div style="flex:3 1 260px"><label class="f" for="q">Filter (action, target, user)</label><input class="form-f" id="q" name="q" value="{{ q }}"></div><div class="f-actions"><button class="btn-f">Filter</button></div></form>
 <div class="f-card f-scroll"><table class="f-table"><thead><tr><th>#</th><th>When</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead><tbody>
-{% for a in rows %}<tr><td class="mono small">{{ a.id }}</td><td class="small">{{ a.at|ts }}</td><td>{{ a.username or "" }} <span class="badge-f b-neutral">{{ a.actor_kind }}</span></td><td class="mono small">{{ a.action }}</td><td class="small">{{ a.target_type }} <span class="mono">{{ a.target_id }}</span></td><td class="mono small" style="max-width:420px">{{ a.detail|tojson }}</td></tr>
+{% for a in rows %}<tr><td class="mono small nowrap">{{ a.id }}</td><td class="small">{{ a.at|ts }}</td><td>{{ a.username or "" }} <span class="badge-f b-neutral">{{ a.actor_kind }}</span></td><td class="mono small nowrap">{{ a.action }}</td><td class="small">{{ a.target_type }} <span class="mono">{{ a.target_id }}</span></td><td class="mono small" style="max-width:420px">{{ a.detail|tojson }}</td></tr>
 {% else %}<tr><td colspan="6" class="muted">No events.</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}

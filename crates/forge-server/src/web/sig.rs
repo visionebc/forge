@@ -60,11 +60,12 @@ pub async fn create_signature(st: &AppState, slug: &str, doc: Value, u: &User, k
 /// New version = new draft. Earlier validation/approval stays attached to the old version.
 pub async fn new_version(st: &AppState, sid: Uuid, doc: Value, u: &User, kind: &str, ai_task: Option<Uuid>, note: &str) -> anyhow::Result<i32> {
     let doc = checked(&doc)?;
-    let (state, cur): (String, i32) = sqlx::query_as("SELECT state, current_version FROM signatures WHERE id=$1 FOR UPDATE").bind(sid).fetch_one(&st.db).await?;
+    // Lock the row for the whole transaction: a SELECT ... FOR UPDATE on the pool releases the lock at once (SEC-016).
+    let mut tx = st.db.begin().await?;
+    let (state, cur): (String, i32) = sqlx::query_as("SELECT state, current_version FROM signatures WHERE id=$1 FOR UPDATE").bind(sid).fetch_one(&mut *tx).await?;
     let from = LState::parse(&state).context("bad state")?;
     if !lifecycle::can_edit(from) { bail!("revoked signatures are frozen"); }
     let v = cur + 1;
-    let mut tx = st.db.begin().await?;
     sqlx::query("INSERT INTO signature_versions(signature_id,version,doc,author_id,author_kind,ai_task_id,change_note) VALUES($1,$2,$3,$4,$5,$6,$7)")
         .bind(sid).bind(v).bind(&doc).bind(u.id).bind(kind).bind(ai_task).bind(note).execute(&mut *tx).await?;
     sqlx::query("UPDATE signatures SET current_version=$2, state='draft', updated_at=now() WHERE id=$1").bind(sid).bind(v).execute(&mut *tx).await?;
@@ -177,6 +178,14 @@ pub async fn edit(State(st): State<AppState>, jar: CookieJar, Path(id): Path<Str
     }
 }
 
+const CHANGED: &str = "somebody changed this signature while you were looking at it: reload the page";
+
+/// Moves a signature only if it is still in the state and version that were checked.
+async fn move_state(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, id: Uuid, version: i32, from: &str, to: LState) -> Result<bool, AppError> {
+    Ok(sqlx::query("UPDATE signatures SET state=$4, updated_at=now() WHERE id=$1 AND current_version=$2 AND state=$3")
+        .bind(id).bind(version).bind(from).bind(to.as_str()).execute(&mut **tx).await?.rows_affected() == 1)
+}
+
 pub async fn transition(State(st): State<AppState>, jar: CookieJar, Path(id): Path<String>, AxForm(f): AxForm<Form>) -> R {
     let u = post_guard(&st, &jar, &f).await?;
     let id = uuid(&id)?;
@@ -191,9 +200,11 @@ pub async fn transition(State(st): State<AppState>, jar: CookieJar, Path(id): Pa
         let passed: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM validation_runs WHERE signature_id=$1 AND version=$2 AND status='passed')").bind(id).bind(ver).fetch_one(&st.db).await?;
         if !passed { return Ok(flash(&back, "release gate: the current version needs a passed validation run first")); }
     }
-    sqlx::query("UPDATE signatures SET state=$2, updated_at=now() WHERE id=$1").bind(id).bind(to_s.as_str()).execute(&st.db).await?;
+    let mut tx = st.db.begin().await?;
+    if !move_state(&mut tx, id, ver, &state, to_s).await? { return Ok(flash(&back, CHANGED)); }
     sqlx::query("INSERT INTO signature_transitions(signature_id,version,from_state,to_state,actor_id,actor_kind,reason) VALUES($1,$2,$3,$4,$5,'user',$6)")
-        .bind(id).bind(ver).bind(from.as_str()).bind(to_s.as_str()).bind(u.id).bind(field(&f, "reason")).execute(&st.db).await?;
+        .bind(id).bind(ver).bind(from.as_str()).bind(to_s.as_str()).bind(u.id).bind(field(&f, "reason")).execute(&mut *tx).await?;
+    tx.commit().await?;
     audit::log(&st.db, Some(u.id), "user", "signature.transition", "signature", &id.to_string(), json!({"from": from.as_str(), "to": to_s.as_str(), "version": ver})).await?;
     Ok(flash(&back, &format!("{} → {}", from.as_str(), to_s.as_str())))
 }
@@ -211,8 +222,8 @@ pub async fn review(State(st): State<AppState>, jar: CookieJar, Path(id): Path<S
     if let Err(m) = lifecycle::check(from, to_s, Some(u.actor()), author == Some(u.id)) { return Ok(flash(&back, &m)); }
     if decision == "reject" && field(&f, "comment").trim().len() < 5 { return Ok(flash(&back, "a rejection needs a comment")); }
     let mut tx = st.db.begin().await?;
+    if !move_state(&mut tx, id, ver, &state, to_s).await? { return Ok(flash(&back, CHANGED)); }
     sqlx::query("INSERT INTO reviews(id,signature_id,version,reviewer_id,decision,comment) VALUES($1,$2,$3,$4,$5,$6)").bind(Uuid::new_v4()).bind(id).bind(ver).bind(u.id).bind(decision).bind(field(&f, "comment")).execute(&mut *tx).await?;
-    sqlx::query("UPDATE signatures SET state=$2, updated_at=now() WHERE id=$1").bind(id).bind(to_s.as_str()).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO signature_transitions(signature_id,version,from_state,to_state,actor_id,actor_kind,reason) VALUES($1,$2,$3,$4,$5,'user',$6)")
         .bind(id).bind(ver).bind(from.as_str()).bind(to_s.as_str()).bind(u.id).bind(format!("review: {decision}")).execute(&mut *tx).await?;
     tx.commit().await?;

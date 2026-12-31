@@ -5,25 +5,33 @@ PostgreSQL 15, database `forge`, migrations in `migrations/` (applied automatica
 
 ```mermaid
 erDiagram
-  users ||--o{ sessions : has
-  users ||--o{ api_tokens : owns
-  cves ||--o{ cve_history : "changes (trigger)"
-  cves ||--o{ cve_raw : "verbatim NVD payload"
+  direction LR
+  cves ||--o{ cve_history : "changes"
+  cves ||--o{ cve_raw : "NVD, verbatim"
+  cves ||--o{ coverage : covered
+  cves ||--o{ research_case_cves : in
   research_cases ||--o{ research_case_cves : links
-  cves ||--o{ research_case_cves : ""
-  research_cases ||--o{ research_notes : ""
-  research_cases ||--o{ signatures : "origin"
+  research_cases ||--o{ research_notes : notes
+  research_cases ||--o{ signatures : origin
   signatures ||--o{ signature_versions : versions
   signatures ||--o{ signature_transitions : lifecycle
   signatures ||--o{ reviews : approvals
   signatures ||--o{ test_cases : corpus
   signatures ||--o{ validation_runs : runs
-  signatures ||--o{ compat_results : "device accept"
+  signatures ||--o{ compat_results : "device accepts"
+```
+
+Access, AI, packages and integrations:
+
+```mermaid
+erDiagram
+  direction LR
+  users ||--o{ sessions : has
+  users ||--o{ api_tokens : owns
+  ai_providers ||--o{ ai_tasks : runs
+  ai_agents ||--o{ ai_tasks : does
+  ai_tasks ||--o{ ai_tasks : delegates
   signing_keys ||--o{ packages : signs
-  cves ||--o{ coverage : ""
-  ai_agents ||--o{ ai_tasks : ""
-  ai_providers ||--o{ ai_tasks : ""
-  ai_tasks ||--o{ ai_tasks : "delegates (parent)"
   integrations ||--o{ devices : inventory
 ```
 
@@ -38,6 +46,12 @@ erDiagram
 | `users.last_login_at` | `timestamptz` (nullable) | Set on every successful login (`auth::login`). Shown in Settings › Users. |
 
 Migrations in this release: `0001_init.sql`, `0002_benign_baseline.sql` (24 seeded benign test cases, corpus `benign-baseline`), `0003_access_levels.sql`. All migrations must be additive: a rolled-back binary runs on the newer schema because the migrator ignores unknown migrations (`set_ignore_missing(true)`).
+
+## Accountability (migration 0024)
+
+- `engagements.authorised_until`: the end of the authorisation. A missing value counts as expired.
+- `audit_log.prev_hash`, `audit_log.hash`: SHA-256 of the row together with the hash of the row before. The trigger `audit_chain` fills them, one writer at a time. `audit_append_only` refuses UPDATE, DELETE and TRUNCATE. `audit::verify` recomputes the chain.
+- A row removed from the end leaves the chain intact: compare the last hash with the service log or a backup.
 
 ## Knowledge base (migration 0023)
 

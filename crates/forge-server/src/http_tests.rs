@@ -11,7 +11,7 @@ use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
-async fn setup() -> Option<(Router, crate::state::AppState)> {
+pub(crate) async fn setup() -> Option<(Router, crate::state::AppState)> {
     let path = std::env::var("FORGE_TEST_CONFIG").ok()?;
     let _ = tracing_subscriber::fmt().with_test_writer().with_env_filter("error").try_init(); // surface 500 causes in test output
     let mut cfg: Config = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
@@ -20,8 +20,11 @@ async fn setup() -> Option<(Router, crate::state::AppState)> {
     cfg.data_dir = std::env::temp_dir().join("forge-http-tests");
     for d in [crate::update::staging_dir(&cfg), crate::update::requests_dir(&cfg), crate::update::status_dir(&cfg), crate::webtls::requests_dir(&cfg), crate::webtls::status_dir(&cfg)] { std::fs::create_dir_all(d).unwrap(); }
     let st = crate::build_state(cfg).await.unwrap();
+    // the audit trail refuses TRUNCATE; only this disposable database may lift that
+    sqlx::query("ALTER TABLE audit_log DISABLE TRIGGER audit_append_only").execute(&st.db).await.unwrap();
     sqlx::query("TRUNCATE users, sessions, api_tokens, audit_log, signatures, signature_versions, signature_transitions, reviews, validation_runs, packages, signing_keys, research_cases, coverage, ai_tasks, jobs, settings, trusted_cas CASCADE")
         .execute(&st.db).await.unwrap();
+    sqlx::query("ALTER TABLE audit_log ENABLE TRIGGER audit_append_only").execute(&st.db).await.unwrap();
     let researcher = vec!["cves.manage", "research.edit", "signatures.edit", "signatures.validate", "lab.probe", "coverage.edit", "ai.run"];
     for (u, r, p) in [("alice", "admin", vec![]), ("rita", "operator", researcher), ("rex", "operator", vec!["signatures.review", "packages.manage"]), ("vic", "operator", vec![])] {
         sqlx::query("INSERT INTO users(id,username,password_hash,role,permissions) VALUES($1,$2,$3,$4,$5)")
@@ -32,7 +35,7 @@ async fn setup() -> Option<(Router, crate::state::AppState)> {
     Some((app, st))
 }
 
-async fn send(app: &Router, req: Request<Body>) -> (StatusCode, Vec<(String, String)>, String) {
+pub(crate) async fn send(app: &Router, req: Request<Body>) -> (StatusCode, Vec<(String, String)>, String) {
     let res = app.clone().oneshot(req).await.unwrap();
     let status = res.status();
     let headers = res.headers().iter().map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string())).collect();
@@ -40,7 +43,7 @@ async fn send(app: &Router, req: Request<Body>) -> (StatusCode, Vec<(String, Str
     (status, headers, body)
 }
 
-async fn login(app: &Router, st: &crate::state::AppState, user: &str) -> (String, String) {
+pub(crate) async fn login(app: &Router, st: &crate::state::AppState, user: &str) -> (String, String) {
     let (s, h, _) = send(app, Request::post("/login").header("content-type", "application/x-www-form-urlencoded")
         .body(Body::from(format!("username={user}&password=correct+horse+battery"))).unwrap()).await;
     assert_eq!(s, StatusCode::SEE_OTHER);
@@ -50,7 +53,7 @@ async fn login(app: &Router, st: &crate::state::AppState, user: &str) -> (String
     (cookie, csrf)
 }
 
-fn form(path: &str, cookie: &str, body: String) -> Request<Body> {
+pub(crate) fn form(path: &str, cookie: &str, body: String) -> Request<Body> {
     Request::post(path).header("content-type", "application/x-www-form-urlencoded").header("cookie", cookie).body(Body::from(body)).unwrap()
 }
 
@@ -233,7 +236,7 @@ async fn end_to_end_security_and_lifecycle() {
     assert!(n >= 5, "audit rows: {n}");
 
     // docs center + generated references render
-    for p in ["/docs", "/docs/ref/endpoints", "/docs/ref/tests", "/docs/ref/schema", "/docs/search?q=signature", "/docs/search?q=login&kind=function",
+    for p in ["/docs/MANUAL_START", "/docs/dev", "/docs/ref/endpoints", "/docs/ref/tests", "/docs/ref/schema", "/docs/search?q=signature", "/docs/search?q=login&kind=function",
               "/docs/dev/files", "/docs/dev/modules", "/docs/dev/module?name=forge-server%2Fauth", "/docs/dev/functions", "/docs/dev/functions?tested=none",
               "/docs/dev/fn?id=crates%2Fforge-server%2Fsrc%2Fauth.rs%3A%3Alogin", "/docs/dev/fn?id=crates%2Fforge-server%2Fsrc%2Fhttp_tests.rs%3A%3Asettings_users_and_permissions",
               "/docs/dev/types", "/docs/dev/callgraph", "/docs/dev/callgraph?from=crates%2Fforge-server%2Fsrc%2Fweb%2Fsettings.rs%3A%3Auser_add", "/docs/dev/endpoints",
@@ -319,6 +322,12 @@ async fn settings_users_and_permissions() {
     assert!(h.iter().any(|(k, v)| k == "location" && v.contains("not%20applied")), "{h:?}");
     send(&app, form("/settings/update/delete", &alice, format!("name=forge-update-9.9.9.tar.gz&csrf={alice_csrf}"))).await;
     assert!(!crate::update::staging_dir(&st.cfg).join("forge-update-9.9.9.tar.gz").exists());
+    // a request is shown as queued until the host takes it, and a second one waits for it
+    let id = crate::update::enqueue(&st.cfg, "forge-docker-9.9.9.tar", false, "alice").unwrap();
+    assert!(crate::update::read_status(&st.cfg, &id).is_some_and(|s| s["state"] == "queued"));
+    let (s, h, b) = send(&app, get(&alice, "/settings/update")).await;
+    assert!(b.contains(&format!("data-watch=\"{id}\"")) && b.contains("forge-docker-9.9.9.tar"), "{s} {h:?} {b}");
+    std::fs::remove_file(crate::update::requests_dir(&st.cfg).join(format!("{id}.json"))).unwrap();
 }
 
 #[tokio::test]
@@ -379,7 +388,7 @@ async fn two_factor_and_trusted_hosts() {
     // --- trusted hosts: per user, at sign-in and on API tokens; anti-lockout on your own list
     send(&app, form(&format!("/settings/trusted-hosts/{rita_id}"), &alice, format!("hosts=10.9.9.0%2F24&csrf={alice_csrf}"))).await;
     let (_, h, _) = send(&app, login_from("rita", "10.20.30.9")).await;
-    assert!(h.iter().any(|(k, v)| k == "location" && v == "/login?err=invalid%20username%20or%20password"), "outside: looks like bad credentials {h:?}");
+    assert!(h.iter().any(|(k, v)| k == "location" && v.starts_with("/login?err=invalid%20username%20or%20password&seal=")), "outside: looks like bad credentials {h:?}");
     let reason: String = sqlx::query_scalar("SELECT detail->>'reason' FROM audit_log WHERE action='auth.login_failed' ORDER BY id DESC LIMIT 1").fetch_one(&st.db).await.unwrap();
     assert_eq!(reason, crate::auth::UNTRUSTED_HOST);
     let (_, h, _) = send(&app, login_from("rita", "10.9.9.5")).await;
@@ -438,7 +447,7 @@ async fn trust_store_import_refuse_toggle_delete() {
     assert!(acts.contains(&"trust_store.import".into()) && acts.contains(&"trust_store.update".into()) && acts.contains(&"trust_store.delete".into()), "{acts:?}");
 }
 
-fn loc(h: &[(String, String)]) -> String {
+pub(crate) fn loc(h: &[(String, String)]) -> String {
     h.iter().find(|(k, _)| k == "location").map(|(_, v)| v.clone()).unwrap_or_default()
 }
 
@@ -765,6 +774,9 @@ async fn research_poc_cycle_on_a_fortiweb() {
             "appliance": "fortiweb-zz", "firmware": "FortiWeb-KVM 7.6.8,build1128", "signature_policy": "zz-sig", "package_name": "zz", "package_version": "1.0.0"},
             {"id": 78, "state": "imported", "signature": "zz-traversal", "rule_name": rule, "appliance": "other"}]))
         .execute(&st.db).await.unwrap();
+    // The target only counts once it is a registered asset of an authorised engagement (refusals below).
+    let (eng, asset) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    sqlx::query("INSERT INTO engagements(id,name,authorised,authorised_until) VALUES($1,'Zz PoC engagement',true,now() + interval '1 day')").bind(eng).execute(&st.db).await.unwrap();
     let case = uuid::Uuid::new_v4();
     sqlx::query("INSERT INTO research_cases(id, title, status) VALUES ($1,'Zz PoC case','mitigation')").bind(case).execute(&st.db).await.unwrap();
     let status = || async { sqlx::query_scalar::<_, String>("SELECT status FROM research_cases WHERE id=$1").bind(case).fetch_one(&st.db).await.unwrap() };
@@ -785,6 +797,27 @@ async fn research_poc_cycle_on_a_fortiweb() {
     let (vic, vcsrf) = login(&app, &st, "vic").await;
     let (s, _, _) = send(&app, form(&path, &vic, format!("deployment={sat}%3A77&target_url=http%3A%2F%2F127.0.0.1%3A{port}&csrf={vcsrf}"))).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
+
+    // no registered asset, then an asset outside the scope, then one behind another device: nothing is sent
+    let refused = |why: &'static str| { let (app, req) = (app.clone(), form(&path, &rita, body(77, ""))); async move {
+        let (_, h, _) = send(&app, req).await;
+        let to = h.iter().find(|(k, _)| k == "location").unwrap().1.clone();
+        assert!(to.contains(&crate::state::urlenc(why)), "{why}: {to}");
+    }};
+    refused("not a registered asset").await;
+    sqlx::query("INSERT INTO range_assets(id, engagement_id, name, base_url) VALUES($1,$2,'zz-poc-site',$3)").bind(asset).bind(eng).bind(format!("http://127.0.0.1:{port}")).execute(&st.db).await.unwrap();
+    refused("FORGE will not send").await;
+    sqlx::query("INSERT INTO scope_rules(engagement_id,kind,host,ports) VALUES($1,'include','127.0.0.1','*')").bind(eng).execute(&st.db).await.unwrap();
+    for (rid, name) in [("901", "another-fortiweb"), ("902", "fortiweb-zz")] {
+        sqlx::query("INSERT INTO devices(id,integration_id,remote_id,name,kind,present) VALUES($1,$2,$3,$4,'fortiweb',true)").bind(uuid::Uuid::new_v4()).bind(sat).bind(rid).bind(name).execute(&st.db).await.unwrap();
+    }
+    sqlx::query("UPDATE range_assets SET integration_id=$2, appliance='901' WHERE id=$1").bind(asset).bind(sat).execute(&st.db).await.unwrap();
+    refused("behind another-fortiweb").await;
+    sqlx::query("UPDATE range_assets SET appliance='902' WHERE id=$1").bind(asset).execute(&st.db).await.unwrap();
+    sqlx::query("UPDATE engagements SET status='closed' WHERE id=$1").bind(eng).execute(&st.db).await.unwrap();
+    refused("the engagement is closed").await;
+    sqlx::query("UPDATE engagements SET status='active' WHERE id=$1").bind(eng).execute(&st.db).await.unwrap();
+    assert!(status().await == "mitigation" && seen.lock().unwrap().is_empty(), "a refused PoC sends nothing");
 
     // attempt 1: SATOM's log never shows our rule -> back to analysis with the evidence
     send(&app, form(&path, &rita, body(77, "GET /cgi-bin/.%2e/.%2e/etc/x"))).await;
@@ -848,6 +881,8 @@ async fn research_poc_cycle_on_a_fortiweb() {
     assert_eq!(n, 9, "4 starts + failed + 2 errors (unreachable, stale) + passed + closed are audited");
     sqlx::query("DELETE FROM research_cases WHERE id=$1").bind(case).execute(&st.db).await.unwrap();
     sqlx::query("DELETE FROM trace_events WHERE subject=$1").bind(format!("research:{case}")).execute(&st.db).await.unwrap();
+    sqlx::query("DELETE FROM range_assets WHERE id=$1").bind(asset).execute(&st.db).await.unwrap();
+    sqlx::query("DELETE FROM engagements WHERE id=$1").bind(eng).execute(&st.db).await.unwrap();
     sqlx::query("DELETE FROM integrations WHERE id=$1").bind(sat).execute(&st.db).await.unwrap();
 }
 
@@ -931,7 +966,7 @@ async fn trace_records_ai_agent_calls_on_a_case() {
     sqlx::query("INSERT INTO research_cases(id, title, status) VALUES ($1,'Zz trace case','analysis')").bind(case).execute(&st.db).await.unwrap();
     let rita: uuid::Uuid = sqlx::query_scalar("SELECT id FROM users WHERE username='rita'").fetch_one(&st.db).await.unwrap();
     let task = crate::ai::create_task(&st, "cve-researcher", "research", &case.to_string(), "zz-instruction", rita, Some(prov), None).await.unwrap();
-    crate::trace::JOB.scope(515151, crate::ai::run_task(&st, &task.to_string())).await.unwrap();
+    crate::trace::JOB.scope(515151, crate::ai::run_task(&st, &task.to_string(), true)).await.unwrap();
     let t = crate::trace::for_case(&st, case).await.unwrap();
     let e = t["events"].as_array().unwrap().iter().find(|e| e["step"] == "ai.chat").cloned().expect("ai.chat recorded");
     assert_eq!((e["actor"].as_str(), e["status"].as_i64(), e["job_id"].as_i64()), (Some("cve-researcher"), Some(200), Some(515151)));
@@ -1043,7 +1078,7 @@ async fn proxy_scope_strict_or_by_name_and_only_while_authorised() {
     let Some((app, st)) = setup().await else { eprintln!("FORGE_TEST_CONFIG unset: skipped"); return; };
     let (alice, csrf) = login(&app, &st, "alice").await;
     let eng = uuid::Uuid::new_v4();
-    sqlx::query("INSERT INTO engagements(id,name,authorised) VALUES($1,'Zz scope',true)").bind(eng).execute(&st.db).await.unwrap();
+    sqlx::query("INSERT INTO engagements(id,name,authorised,authorised_until) VALUES($1,'Zz scope',true,now() + interval '1 day')").bind(eng).execute(&st.db).await.unwrap();
     sqlx::query("INSERT INTO scope_rules(engagement_id,kind,host,ports) VALUES($1,'include','app.example.com','443')").bind(eng).execute(&st.db).await.unwrap();
     crate::state::set_setting(&st.db, "proxy.engagement", serde_json::json!(eng.to_string())).await.unwrap();
     let ok = |ip: &'static str| { let st = st.clone(); async move { crate::proxy::authorize(&st, "app.example.com", ip, 443).await.unwrap().0 } };
@@ -1059,16 +1094,131 @@ async fn proxy_scope_strict_or_by_name_and_only_while_authorised() {
     assert_eq!(send(&app, form(&url, &alice, "match=name".into())).await.0, StatusCode::FORBIDDEN, "no CSRF token");
     assert_eq!(send(&app, form(&url, &alice, format!("match=other&csrf={csrf}"))).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(send(&app, form(&url, &alice, format!("match=name&csrf={csrf}"))).await.0, StatusCode::SEE_OTHER);
+    assert!(!ok("104.16.1.1").await, "a wider scope withdrew the authorisation");
+    sqlx::query("UPDATE engagements SET authorised=true, authorised_until=now() + interval '1 day' WHERE id=$1").bind(eng).execute(&st.db).await.unwrap();
     assert!(ok("104.16.1.1").await && !ok("10.20.30.248").await, "by name: public address yes, private no");
     let page = send(&app, Request::get(format!("/engagements/{eng}")).header("cookie", &alice).body(Body::empty()).unwrap()).await;
     assert!(page.2.contains("value=\"name\" selected"), "the page shows the choice");
     let report = send(&app, Request::get(format!("/engagements/{eng}/report")).header("cookie", &alice).body(Body::empty()).unwrap()).await;
     assert!(report.2.contains("the name was enough"), "the report states the choice");
-    for sql in ["UPDATE engagements SET authorised=false WHERE id=$1", "UPDATE engagements SET authorised=true, status='closed' WHERE id=$1"] {
+    for sql in ["UPDATE engagements SET authorised_until=now() - interval '1 second' WHERE id=$1", "UPDATE engagements SET authorised_until=NULL WHERE id=$1",
+        "UPDATE engagements SET authorised=false, authorised_until=now() + interval '1 day' WHERE id=$1", "UPDATE engagements SET authorised=true, status='closed' WHERE id=$1"] {
         sqlx::query(sql).bind(eng).execute(&st.db).await.unwrap();
         assert!(!ok("104.16.1.1").await, "{sql}");
     }
     sqlx::query("DELETE FROM engagements WHERE id=$1").bind(eng).execute(&st.db).await.unwrap();
+}
+
+/// 0.29.0: two people, an end date, and exactly the scope that was read.
+#[tokio::test]
+async fn an_authorisation_needs_two_people_an_end_date_and_the_scope_that_was_read() {
+    let Some((app, st)) = setup().await else { eprintln!("FORGE_TEST_CONFIG unset: skipped"); return; };
+    sqlx::query("UPDATE users SET permissions='{engagements.edit,engagements.authorise}' WHERE username IN ('rita','rex')").execute(&st.db).await.unwrap();
+    let (rita, rc) = login(&app, &st, "rita").await;
+    let (rex, xc) = login(&app, &st, "rex").await;
+    let (_, h, _) = send(&app, form("/engagements", &rita, format!("name=Two+people&csrf={rc}"))).await;
+    let url = h.iter().find(|(k, _)| k == "location").unwrap().1.clone();
+    let id: uuid::Uuid = url.rsplit('/').next().unwrap().parse().unwrap();
+    let live = || async { sqlx::query_scalar::<_, bool>(&format!("SELECT {} FROM engagements WHERE id=$1", crate::proxy::AUTHORISED)).bind(id).fetch_one(&st.db).await.unwrap() };
+    let page = |c: String| { let (app, url) = (app.clone(), url.clone()); async move { let r = send(&app, Request::get(url).header("cookie", c).body(Body::empty()).unwrap()).await; assert_eq!(r.0, StatusCode::OK, "{}", r.2); r.2 } };
+    let seen = |html: &str| html.split("name=\"scope_seen\" value=\"").nth(1).expect("the form carries the scope").split('"').next().unwrap().to_string();
+    let day = |n: i64| (chrono::Utc::now() + chrono::Duration::days(n)).format("%Y-%m-%d").to_string();
+    let auth = |c: &str, csrf: &str, until: &str, seen: &str| form(&format!("{url}/authorise"), c, format!("authorised=on&until={until}&scope_seen={seen}&csrf={csrf}"));
+    let rule = |c: &str, csrf: &str, kind: &str, host: &str| form(&format!("{url}/scope"), c, format!("kind={kind}&host={host}&csrf={csrf}"));
+
+    send(&app, rule(&rita, &rc, "include", "10.99.0.0/24")).await;
+    let s = seen(&page(rex.clone()).await);
+    assert!(page(rita.clone()).await.contains("Another person has to authorise it"));
+    send(&app, auth(&rita, &rc, &day(5), &s)).await;
+    assert!(!live().await, "not by the person who created it");
+    for bad in ["", "tomorrow", &day(-1), &day(400)] {
+        send(&app, auth(&rex, &xc, bad, &s)).await;
+        assert!(!live().await, "end date {bad:?}");
+    }
+    send(&app, rule(&rita, &rc, "include", "10.98.0.0/24")).await;
+    send(&app, auth(&rex, &xc, &day(5), &s)).await;
+    assert!(!live().await, "the scope changed after rex read it");
+    let s = seen(&page(rex.clone()).await);
+    send(&app, auth(&rex, &xc, &day(0), &s)).await;
+    assert!(live().await, "today is a valid last day");
+    assert!(page(rex.clone()).await.contains("authorised by rex"));
+
+    send(&app, rule(&rita, &rc, "exclude", "10.99.0.9")).await;
+    assert!(live().await, "narrowing keeps it");
+    let excl: i64 = sqlx::query_scalar("SELECT id FROM scope_rules WHERE engagement_id=$1 AND kind='exclude'").bind(id).fetch_one(&st.db).await.unwrap();
+    send(&app, form(&format!("{url}/scope/{excl}/delete"), &rita, format!("csrf={rc}"))).await;
+    assert!(!live().await, "removing an exclusion withdraws it");
+    let s = seen(&page(rex.clone()).await);
+    send(&app, auth(&rex, &xc, &day(5), &s)).await;
+    assert!(live().await);
+    sqlx::query("UPDATE engagements SET authorised_until=now() - interval '1 minute' WHERE id=$1").bind(id).execute(&st.db).await.unwrap();
+    assert!(page(rita.clone()).await.contains("authorisation expired"));
+    send(&app, rule(&rex, &xc, "include", "10.97.0.0/24")).await;
+    let s: String = sqlx::query_scalar("SELECT detail->>'scope' FROM audit_log WHERE action='engagement.authorise' AND detail->>'authorised'='true' ORDER BY id DESC LIMIT 1").fetch_one(&st.db).await.unwrap();
+    send(&app, auth(&rex, &xc, &day(5), &s)).await;
+    assert!(!live().await, "nor by someone who wrote part of the scope");
+    send(&app, form(&format!("{url}/authorise"), &rita, format!("csrf={rc}"))).await;
+    for path in ["/engagements", "/manual", "/manual/proxy", "/manual/fuzzer", "/manual/repeater"] {
+        let r = send(&app, Request::get(path).header("cookie", &rita).body(Body::empty()).unwrap()).await;
+        assert_eq!(r.0, StatusCode::OK, "{path}: {}", r.2);
+    }
+    sqlx::query("DELETE FROM engagements WHERE id=$1").bind(id).execute(&st.db).await.unwrap();
+}
+
+/// 0.29.0: the database refuses to rewrite the audit trail, and shows it when someone gets around that.
+#[tokio::test]
+async fn the_audit_trail_cannot_be_rewritten_unnoticed() {
+    let Some((app, st)) = setup().await else { eprintln!("FORGE_TEST_CONFIG unset: skipped"); return; };
+    let (alice, _) = login(&app, &st, "alice").await;
+    // Concurrent writers still make one chain.
+    let writers: Vec<_> = (0..20).map(|n| { let db = st.db.clone(); tokio::spawn(async move { crate::audit::log(&db, None, "system", "test.row", "t", &n.to_string(), json!({"n": n, "x": "ñ \"q\""})).await.unwrap() }) }).collect();
+    for w in writers { w.await.unwrap(); }
+    let v = crate::audit::verify(&st.db).await.unwrap();
+    assert!(v["rows"].as_i64().unwrap() >= 20 && v["broken"].is_null(), "{v}");
+    for sql in ["UPDATE audit_log SET action='x'", "DELETE FROM audit_log", "TRUNCATE audit_log"] {
+        assert!(sqlx::query(sql).execute(&st.db).await.unwrap_err().to_string().contains("append-only"), "{sql}");
+    }
+    let audit = || Request::get("/settings/audit").header("cookie", &alice).body(Body::empty()).unwrap();
+    assert!(send(&app, audit()).await.2.contains("chain intact"));
+    let mid: i64 = sqlx::query_scalar("SELECT id FROM audit_log WHERE action='test.row' ORDER BY id OFFSET 5 LIMIT 1").fetch_one(&st.db).await.unwrap();
+    for (sql, broken) in [("UPDATE audit_log SET detail='{\"n\": 99}' WHERE id=$1", mid), ("DELETE FROM audit_log WHERE id=$1", mid + 1)] {
+        let mut tx = st.db.begin().await.unwrap();
+        sqlx::query("ALTER TABLE audit_log DISABLE TRIGGER audit_append_only").execute(&mut *tx).await.unwrap();
+        sqlx::query(sql).bind(mid).execute(&mut *tx).await.unwrap();
+        sqlx::query("ALTER TABLE audit_log ENABLE TRIGGER audit_append_only").execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(crate::audit::verify(&st.db).await.unwrap()["broken"], json!(broken), "{sql}");
+    }
+    assert!(send(&app, audit()).await.2.contains("The chain breaks at row"));
+}
+
+/// 0.29.0: a restart or a failure ends a test; it never sends it again. Other work goes back to the queue.
+#[tokio::test]
+async fn a_restart_ends_a_test_instead_of_sending_it_again() {
+    let Some((_, st)) = setup().await else { eprintln!("FORGE_TEST_CONFIG unset: skipped"); return; };
+    let (running, waiting, case, poc) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4(), uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    for (id, status) in [(running, "running"), (waiting, "queued")] {
+        sqlx::query("INSERT INTO fuzz_runs(id,url_template,payloads,status,sent) VALUES($1,'http://t/FUZZ','a',$2,7)").bind(id).bind(status).execute(&st.db).await.unwrap();
+        sqlx::query("INSERT INTO jobs(kind,payload,status) VALUES('fuzz_run',$1,$2)").bind(json!({"run_id": id})).bind(status).execute(&st.db).await.unwrap();
+    }
+    sqlx::query("INSERT INTO research_cases(id,title,status) VALUES($1,'Zz restart','poc')").bind(case).execute(&st.db).await.unwrap();
+    sqlx::query("INSERT INTO research_poc_runs(id,case_id,attempt,satom_import_id,signature_slug,rule_name,appliance,firmware,target_url,marker,prev_status,requests)
+        VALUES($1,$2,1,1,'s','r','a','f','http://t','m','analysis','[]')").bind(poc).bind(case).execute(&st.db).await.unwrap();
+    for kind in ["poc_send", "kev_sync"] {
+        sqlx::query("INSERT INTO jobs(kind,payload,status) VALUES($1,$2,'running')").bind(kind).bind(json!({"run_id": poc})).execute(&st.db).await.unwrap();
+    }
+    crate::jobs::recover(&st).await.unwrap();
+    let jobs: Vec<(String, String)> = sqlx::query_as("SELECT DISTINCT kind, status FROM jobs ORDER BY kind").fetch_all(&st.db).await.unwrap();
+    assert_eq!(jobs, [("fuzz_run", "cancelled"), ("kev_sync", "queued"), ("poc_send", "cancelled")].map(|(a, b)| (a.to_string(), b.to_string())));
+    for id in [running, waiting] {
+        let (status, error, sent): (String, String, i32) = sqlx::query_as("SELECT status, error, sent FROM fuzz_runs WHERE id=$1").bind(id).fetch_one(&st.db).await.unwrap();
+        assert!(status == "error" && error.contains("restarted") && sent == 7, "{status} {error} {sent}");
+        crate::fuzz::run(&st, &id.to_string()).await.unwrap(); // even if its job came back
+        assert_eq!(sqlx::query_scalar::<_, i32>("SELECT sent FROM fuzz_runs WHERE id=$1").bind(id).fetch_one(&st.db).await.unwrap(), 7);
+        sqlx::query("DELETE FROM fuzz_runs WHERE id=$1").bind(id).execute(&st.db).await.unwrap();
+    }
+    let (run, case): (String, String) = sqlx::query_as("SELECT p.status, c.status FROM research_poc_runs p JOIN research_cases c ON c.id=p.case_id WHERE p.id=$1").bind(poc).fetch_one(&st.db).await.unwrap();
+    assert_eq!((run.as_str(), case.as_str()), ("error", "analysis"));
 }
 
 /// 0.23.2: the private half of the signing key is a 0600 file, never a database value; replacing it keeps
@@ -1222,4 +1372,131 @@ async fn device_controls_and_threat_feeds() {
     let (s, _, b) = send(&app, get(format!("Basic {basic}"))).await;
     assert_eq!((s, b.as_str()), (StatusCode::OK, "203.0.113.0/28\n203.0.113.7\n"));
     assert_eq!(send(&app, get("Bearer forge_feedtest_wrong".into())).await.0, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn forms_messages_and_guesses_from_outside() {
+    let Some((app, st)) = setup().await else { eprintln!("FORGE_TEST_CONFIG unset: skipped"); return; };
+    let form_ct = "application/x-www-form-urlencoded";
+    // Another site cannot submit the sign-in form; FORGE's own page can, with or without the browser's hint.
+    let post = |h: &[(&str, &str)]| { let mut r = Request::post("/login").header("content-type", form_ct); for (k, v) in h { r = r.header(*k, *v); } r.body(Body::from("username=vic&password=correct+horse+battery")).unwrap() };
+    for bad in [vec![("sec-fetch-site", "cross-site")], vec![("origin", "https://evil.example"), ("host", "forge.example")], vec![("origin", "null"), ("host", "forge.example")]] {
+        assert_eq!(send(&app, post(&bad)).await.0, StatusCode::FORBIDDEN, "{bad:?}");
+    }
+    for good in [vec![("sec-fetch-site", "same-origin")], vec![("origin", "http://forge.example:8446"), ("host", "forge.example")]] {
+        assert_eq!(send(&app, post(&good)).await.0, StatusCode::SEE_OTHER, "{good:?}");
+    }
+    // A message is shown only with FORGE's own seal.
+    let show = |url: String| { let app = app.clone(); async move { send(&app, Request::get(url).body(Body::empty()).unwrap()).await.2 } };
+    assert!(show(crate::state::notice("/login", "err", "zz real words")).await.contains("zz real words"));
+    assert!(!show("/login?err=zz+call+this+number&seal=0123".into()).await.contains("zz call"));
+    assert!(!show(format!("{}&msg=x", crate::state::notice("/login", "err", "zz real words"))).await.contains("zz real words"), "one seal, one text");
+    // Twenty wrong guesses from one address block it, whatever the names; another address still works.
+    let from = |ip: &str, user: String| Request::post("/login").header("content-type", form_ct).header("x-real-ip", ip)
+        .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from(([127, 0, 0, 1], 1)))).body(Body::from(format!("username={user}&password=correct+horse+battery"))).unwrap();
+    for n in 0..20 { send(&app, from("203.0.113.77", format!("zz-nobody-{n}"))).await; }
+    let to = |h: Vec<(String, String)>| h.into_iter().find(|(k, _)| k == "location").unwrap().1;
+    assert!(to(send(&app, from("203.0.113.77", "vic".into())).await.1).contains("too%20many"), "address blocked");
+    assert_eq!(to(send(&app, from("203.0.113.78", "vic".into())).await.1), "/");
+    // Jobs: what they carry is for administrators.
+    sqlx::query("INSERT INTO jobs(kind, payload, status, last_error) VALUES('zz','{\"zz\":\"zz-secret-host\"}','failed','zz-secret-reason')").execute(&st.db).await.unwrap();
+    for (user, sees) in [("vic", false), ("alice", true)] {
+        let (c, _) = login(&app, &st, user).await;
+        let b = send(&app, Request::get("/jobs").header("cookie", &c).body(Body::empty()).unwrap()).await.2;
+        assert!(b.contains("zz-secret-host") == sees && b.contains("zz-secret-reason") == sees, "{user}");
+    }
+    sqlx::query("DELETE FROM jobs WHERE kind='zz'").execute(&st.db).await.unwrap();
+}
+
+#[tokio::test]
+async fn fortigate_ips_for_each_cve() {
+    let Some((app, st)) = setup().await else { eprintln!("FORGE_TEST_CONFIG unset: skipped"); return; };
+    let (rita, _) = login(&app, &st, "rita").await;
+    let get = |p: String| { let (app, c) = (app.clone(), rita.clone()); async move { send(&app, Request::get(&p).header("cookie", &c).body(Body::empty()).unwrap()).await } };
+    let (sat, dev) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    sqlx::query("INSERT INTO integrations(id,kind,name,base_url,tls_fingerprint) VALUES($1,'satom','zz-ips','https://satom-ips.e2e.invalid','00')").bind(sat).execute(&st.db).await.unwrap();
+    sqlx::query("INSERT INTO devices(id,integration_id,remote_id,name,kind,host,present) VALUES($1,$2,'37','zz-fgt','fortigate','10.9.0.1',true)").bind(dev).bind(sat).execute(&st.db).await.unwrap();
+    for c in ["CVE-1999-9101", "CVE-1999-9102"] { sqlx::query("INSERT INTO cves(id) VALUES($1) ON CONFLICT DO NOTHING").bind(c).execute(&st.db).await.unwrap(); }
+    // What SATOM answers. 9103 is not in the FORGE catalogue and still counts; the made-up state is dropped.
+    let now = chrono::Utc::now().to_rfc3339();
+    let item = json!({"appliance_id": 37, "read_at": now, "error": "", "db_version": "6.00741", "db_date": "2015-12-01T00:00:00+00:00", "db_old": true, "licensed": false, "revision": "r1"});
+    let sig = |n: &str| json!([{"id": 39294, "name": n, "severity": "critical", "custom": false}]);
+    let detail = json!({"revision": "r1", "zones": [[{"network": "10.20.30.0/24", "policies": [1], "gaps": ["encrypted traffic is not opened <b>"]}]], "cves": {
+        "CVE-1999-9101": {"state": "block", "next": "close_gaps", "zones": 0, "signatures": sig("Bash.Function.Zz")},
+        "CVE-1999-9103": {"state": "unused", "next": "apply", "zones": null, "signatures": sig("Other.Zz")},
+        "CVE-1999-9104": {"state": "nonsense", "next": "", "zones": null, "signatures": []}}});
+    crate::ips::store(&st, sat, &item, Some(&detail)).await.unwrap();
+    assert_eq!(crate::ips::revision(&st, sat, &item).await.unwrap(), "r1");
+    // a device FORGE does not know is ignored
+    crate::ips::store(&st, sat, &json!({"appliance_id": 99}), None).await.unwrap();
+
+    let one = |c: &'static str| { let st = st.clone(); async move { crate::ips::for_cve(&st, c).await.unwrap().into_iter().find(|r| r["device"] == "zz-fgt").unwrap_or_default() } };
+    assert_eq!((one("CVE-1999-9101").await["state"].clone(), one("CVE-1999-9101").await["zones"][0]["network"].clone()), (json!("block"), json!("10.20.30.0/24")));
+    assert_eq!((one("CVE-1999-9102").await["state"].clone(), one("CVE-1999-9102").await["next"].clone()), (json!("absent"), json!("update")));
+    assert_eq!(one("CVE-1999-9103").await["next"], "apply");
+    assert!(one("CVE-1999-9104").await.is_null());
+
+    let (s, _, b) = get("/cves/CVE-1999-9101".into()).await;
+    assert!(s == StatusCode::OK && b.contains("IPS: blocks") && b.contains("Bash.Function.Zz") && b.contains("not opened &lt;b&gt;"), "{b}");
+    let (s, _, b) = get(format!("/ips?f_device={dev}&f_state=unused&f_sig=other")).await;
+    assert!(s == StatusCode::OK && b.contains("CVE-1999-9103") && !b.contains("CVE-1999-9101") && b.contains("kind=fgt-ips-vendor"), "{b}");
+    let (s, _, b) = get(format!("/ips?f_device={dev}&f_state=absent&f_cve=1999-9102")).await;
+    assert!(s == StatusCode::OK && b.contains("no licence to update it") && b.contains("Total: 1<"), "{b}");
+
+    // VEYRS reads only what is blocked, with a key; an old reading proves nothing.
+    assert_eq!(send(&app, Request::get("/api/v1/ips/coverage").body(Body::empty()).unwrap()).await.0, StatusCode::UNAUTHORIZED);
+    let api = || async { let (s, _, b) = get("/api/v1/ips/coverage".into()).await; assert_eq!(s, StatusCode::OK, "{b}");
+        serde_json::from_str::<serde_json::Value>(&b).unwrap()["devices"].as_array().unwrap().iter().find(|d| d["device"] == "zz-fgt").unwrap().clone() };
+    let d = api().await;
+    assert_eq!(d["cves"], json!({"CVE-1999-9101": {"zone": 0, "signatures": ["Bash.Function.Zz"]}}));
+    assert_eq!((d["stale"].clone(), d["zones"][0][0]["gaps"][0].clone()), (json!(false), json!("encrypted traffic is not opened <b>")));
+    let mut old = item.clone();
+    old["read_at"] = json!("2026-01-01T00:00:00+00:00");
+    crate::ips::store(&st, sat, &old, None).await.unwrap();
+    let d = api().await;
+    assert_eq!((d["stale"].clone(), d["cves"].clone()), (json!(true), json!({})));
+    assert_eq!(one("CVE-1999-9101").await["state"], "unknown");
+
+    crate::ips::forget(&st, sat, &[]).await.unwrap();
+    assert!(one("CVE-1999-9101").await.is_null());
+    sqlx::query("DELETE FROM integrations WHERE id=$1").bind(sat).execute(&st.db).await.unwrap();
+    sqlx::query("DELETE FROM cves WHERE id LIKE 'CVE-1999-910%'").execute(&st.db).await.unwrap();
+}
+
+#[tokio::test]
+async fn fortinet_signatures_of_every_device() {
+    let Some((app, st)) = setup().await else { eprintln!("FORGE_TEST_CONFIG unset: skipped"); return; };
+    let (rita, _) = login(&app, &st, "rita").await;
+    let get = |p: String| { let (app, c) = (app.clone(), rita.clone()); async move { let (s, _, b) = send(&app, Request::get(&p).header("cookie", &c).body(Body::empty()).unwrap()).await; assert_eq!(s, StatusCode::OK, "{b}"); b } };
+    let sat = uuid::Uuid::new_v4();
+    sqlx::query("INSERT INTO integrations(id,kind,name,base_url,tls_fingerprint) VALUES($1,'satom','zz-vs','https://satom-vs.e2e.invalid','00')").bind(sat).execute(&st.db).await.unwrap();
+    for (rid, name, kind) in [("1", "zz-fwb-a", "fortiweb"), ("2", "zz-fwb-b", "fortiweb"), ("3", "zz-adc", "fortiadc"), ("4", "zz-fwb-c", "fortiweb")] {
+        sqlx::query("INSERT INTO devices(id,integration_id,remote_id,name,kind,host,present) VALUES(gen_random_uuid(),$1,$2,$3,$4,'10.9.0.9',true)").bind(sat).bind(rid).bind(name).bind(kind).execute(&st.db).await.unwrap();
+    }
+    use crate::vendor_signatures as vs;
+    let web = json!([{"id": "990001", "family": "web", "name": "Zz Exploits", "severity": "", "enabled": true, "category": "Known Exploits", "description": "stops <b>CVE-1999-9201</b>", "date": null, "cves": ["CVE-1999-9201"]}]);
+    let adc = json!([{"id": "51", "family": "ips", "name": "Zz.Remote.Execution", "severity": "critical", "action": "block", "enabled": false, "date": "2026-01-02", "cves": ["CVE-1999-9201", "CVE-1999-9202"]},
+        {"id": "52", "family": "web", "name": "Zz scan", "severity": "low", "cves": []}, {"id": "53", "family": "nonsense", "name": "x", "cves": []}]);
+    assert_eq!(vs::store(&st, "zz-cat-web", &web).await.unwrap(), 1);
+    assert_eq!(vs::store(&st, "zz-cat-adc", &adc).await.unwrap(), 2);
+    let dev = |id: i64, cat: &str, err: &str| json!({"appliance_id": id, "catalogue": cat, "versions": {"web": "1.2"}, "db_date": null, "read_at": "2026-12-30T10:00:00Z", "licensed": false, "error": err});
+    let items = [dev(1, "zz-cat-web", ""), dev(2, "zz-cat-web", ""), dev(3, "zz-cat-adc", ""), dev(4, "", "no version <i>"), dev(99, "zz-cat-web", "")];
+    vs::devices_of(&st, sat, &items).await.unwrap();
+
+    // The page of the CVE names every device once, and says nothing it does not know.
+    sqlx::query("INSERT INTO cves(id) VALUES('CVE-1999-9201') ON CONFLICT DO NOTHING").execute(&st.db).await.unwrap();
+    let b = get("/cves/CVE-1999-9201".into()).await;
+    assert!(b.contains("zz-fwb-a, zz-fwb-b") && b.contains("Zz.Remote.Execution") && b.contains("Zz Exploits") && !b.contains("Zz scan"), "{b}");
+    // Filters work in the database, and the text of a signature is text.
+    let b = get("/vendor-signatures?f_name=9201&f_kind=fortiweb".into()).await;
+    assert!(b.contains("stops &lt;b&gt;CVE-1999-9201") && !b.contains("Zz.Remote") && b.contains("no version &lt;i&gt;") && b.contains("no licence for updates"), "{b}");
+    let b = get("/vendor-signatures?f_family=ips&f_cve=1999-9202&f_severity=critical".into()).await;
+    assert!(b.contains("Zz.<wbr>Remote.<wbr>Execution") && b.contains("off by default") && b.contains("Total: 1<"), "{b}");
+
+    // A device that no longer has a catalogue: nobody else has it, so it goes.
+    vs::devices_of(&st, sat, &items[..2]).await.unwrap();
+    assert!(vs::has(&st, "zz-cat-web").await.unwrap() && !vs::has(&st, "zz-cat-adc").await.unwrap());
+    sqlx::query("DELETE FROM integrations WHERE id=$1").bind(sat).execute(&st.db).await.unwrap();
+    sqlx::query("DELETE FROM vendor_signatures WHERE catalogue LIKE 'zz-cat-%'").execute(&st.db).await.unwrap();
+    sqlx::query("DELETE FROM cves WHERE id='CVE-1999-9201'").execute(&st.db).await.unwrap();
 }

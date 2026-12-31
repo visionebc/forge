@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% import "ares_m.html" as x %}{% set active = "ares" %}
+{% block title %}#{{ a.n }} and #{{ b.n }}{% endblock %}
+{% block content %}
+{{ x.head("#" ~ a.n ~ " and #" ~ b.n, "runs", ares, csrf, me) }}
+<div class="f-grid two">{% for r in [a, b] %}<section class="f-card"><h2><a href="/ares/runs/{{ r.id }}">#{{ r.n }} · {{ r.plan.title }}</a></h2><p>{{ x.verdict(r.verdict) }} {{ r.reason }}</p><p class="muted small">{{ r.asset }} · {{ r.device.firmware if r.device else "firmware not read" }}{% if r.device and r.device.policy %} · policy {{ r.device.policy }}{% endif %} · {{ r.ended_at|ts }}</p></section>{% endfor %}</div>
+{% if a.plan_sha256 != b.plan_sha256 and a.test_key != b.test_key %}<div class="warnbox">These were not the same test: differences may come from the settings of the test, not from the device.</div>{% endif %}
+{% if nums %}<section class="f-card"><h2>Measurements</h2><table class="f-table"><thead><tr><th>Measure</th><th>#{{ a.n }}</th><th>#{{ b.n }}</th><th>Change</th></tr></thead><tbody>{% for r in nums %}<tr><td>{{ r.name }}</td><td>{{ r.a|round(1) }}</td><td>{{ r.b|round(1) }}</td><td>{% if r.pct is not none %}{{ "+" if r.pct > 0 }}{{ r.pct|round(1) }} %{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table></section>{% endif %}
+{% if rows %}<section class="f-card"><h2>Request by request</h2><div class="f-scroll"><table class="f-table"><thead><tr><th>Scenario</th><th>Request</th><th>#{{ a.n }}</th><th>#{{ b.n }}</th><th></th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.scenario }}</td><td>{{ r.name }}</td><td>{{ x.outcome(r.a) }}</td><td>{{ x.outcome(r.b) }}</td><td>{% if r.diff %}<span class="badge-f b-info">different</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% endblock %}

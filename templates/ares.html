@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% import "ares_m.html" as x %}{% set active = "ares" %}
+{% block title %}ARES{% endblock %}
+{% block content %}
+{{ x.head("ARES", "dash", ares, csrf, me) }}
+<p class="muted">Proves with small, authorised tests that a protection really works. A separate <b>runner</b> sends the traffic; a fixed rule gives the verdict, from what was sent, what arrived and what the device logged. Figures of the last 30 days.</p>
+<div class="f-grid k" style="margin:1rem 0">
+  <div class="f-kpi"><div class="l"><i class="bi bi-shield-check b-ok" aria-hidden="true"></i> Passed</div><div class="v"><a href="/ares/runs?state=passed">{{ k.passed }}</a></div></div>
+  <div class="f-kpi"><div class="l"><i class="bi bi-shield-x b-bad" aria-hidden="true"></i> Failed</div><div class="v"><a href="/ares/runs?state=failed">{{ k.failed }}</a></div></div>
+  <div class="f-kpi"><div class="l"><i class="bi bi-question-circle b-warn" aria-hidden="true"></i> Inconclusive</div><div class="v"><a href="/ares/runs?state=inconclusive">{{ k.inconclusive }}</a></div><div class="d">never counted as a pass</div></div>
+  <div class="f-kpi"><div class="l">Worse than before</div><div class="v">{{ k.worse }}</div><div class="d">against the last same test</div></div>
+  <div class="f-kpi"><div class="l">Waiting for approval</div><div class="v"><a href="/ares/runs?state=awaiting_approval">{{ k.waiting }}</a></div><div class="d">{{ k.active }} active now</div></div>
+  <div class="f-kpi"><div class="l">Runners online</div><div class="v">{{ k.online }}<span class="muted small"> of {{ k.runners }}</span></div><div class="d">{{ k.assets }} assets</div></div>
+</div>
+<div class="f-grid two">
+  <section class="f-card f-span2"><h2>Proven protection</h2>
+    <p class="muted small">The last conclusive test of each check on each asset: a MITRE ATT&amp;CK technique, bots, rate limit, failure of a server, TLS or the API contract. A proof expires when the firmware or the configuration changes, or after 90 days.</p>
+    {% if matrix %}<div class="f-scroll"><table class="f-table f-matrix"><thead><tr><th>Asset</th>{% for t in techniques %}<th>{% if t.id %}<a href="https://attack.mitre.org/techniques/{{ t.id|replace('.', '/') }}/" target="_blank" rel="noopener">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</th>{% endfor %}</tr></thead><tbody>
+    {% for a in matrix %}<tr><td><a href="/ares/assets/{{ a.id }}">{{ a.name }}</a></td>{% for c in a.cells %}<td>{% if c %}<a href="/ares/runs/{{ c.run_id }}">{{ x.verdict(c.verdict) }}</a>{% if c.stale %}<div class="small b-warn"><i class="bi bi-hourglass-bottom" aria-hidden="true"></i> {{ c.stale }}</div>{% endif %}{% else %}<span class="muted small" role="img" aria-label="not tested" title="not tested">–</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+    </tbody></table></div>{% else %}<div class="f-empty">Nothing proven yet. Start with <a href="/ares/new">security checks</a>.</div>{% endif %}
+  </section>
+  <section class="f-card"><h2>Tests per day</h2>
+    <div class="f-legend small"><span><i class="k ok"></i>passed</span><span><i class="k bad"></i>failed</span><span><i class="k warn"></i>inconclusive</span></div>
+    {% for d in days %}<div class="bar"><span class="mono small">{{ d.day }}</span><span class="t f-stack" title="{{ d.day }}: {{ d.passed }} passed, {{ d.failed }} failed, {{ d.inconclusive }} inconclusive">{% if most %}{% if d.passed %}<span class="ok" style="width:{{ d.passed * 100 / most }}%"></span>{% endif %}{% if d.failed %}<span class="bad" style="width:{{ d.failed * 100 / most }}%"></span>{% endif %}{% if d.inconclusive %}<span class="warn" style="width:{{ d.inconclusive * 100 / most }}%"></span>{% endif %}{% endif %}</span><span class="n">{{ d.passed + d.failed + d.inconclusive }}</span></div>{% endfor %}
+  </section>
+  <section class="f-card"><h2>Measured capacity</h2><p class="muted small">Requests per second held within the limits of the test, last capacity test of each asset.</p>
+    {% set mx = capacity[0].n if capacity else 1 %}{% for c in capacity %}<div class="bar"><a href="/ares/runs/{{ c.id }}">{{ c.name }}</a><span class="t" title="{{ c.n|round }} requests/s"><span style="width:{{ c.n * 100 / mx }}%"></span></span><span class="n">{{ c.n|round|int }}</span></div>{% else %}<div class="f-empty">No capacity test yet.</div>{% endfor %}
+  </section>
+</div>
+{% if worse %}<section class="f-card"><h2>Got worse</h2>{{ x.rows(worse, m, "") }}</section>{% endif %}
+<section class="f-card"><h2>Latest tests</h2>{{ x.rows(recent, m, "No test yet.") }}</section>
+{% endblock %}

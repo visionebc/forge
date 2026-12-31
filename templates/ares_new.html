@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% import "ares_m.html" as x %}{% set active = "ares" %}
+{% block title %}New ARES test{% endblock %}
+{% block content %}
+{{ x.head("New test", "new", ares, csrf, me) }}
+{% if not assets %}<div class="f-empty">There is no asset yet. <a href="/ares/assets/new">Create one</a>.</div>{% endif %}
+<div class="row-f" style="margin-bottom:1rem;align-items:stretch">{% for k in kinds %}<a class="f-kpi f-kind {{ 'on' if k[0] == kind }}" href="/ares/new?kind={{ k[0] }}&asset={{ asset }}"><b>{{ k[1] }}</b><div class="d">{{ k[2] }}</div></a>{% endfor %}</div>
+<form method="post" action="/ares/plan" class="f-card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="{{ kind }}">
+<div class="f-grid two"><div>
+  <h2>What</h2>
+  <label class="f" for="asset">Asset</label><select class="form-f" id="asset" name="asset" required>{% for a in assets %}<option value="{{ a.id }}" {% if a.id == asset %}selected{% endif %}>{{ a.name }} · {{ a.base_url }}</option>{% endfor %}</select>
+  <label class="f" for="title">Title <span class="muted">(optional)</span></label><input class="form-f" id="title" name="title" maxlength="120">
+  {% if kind in ["load","fault","limit","bot"] %}<label class="f" for="path">Path</label><input class="form-f mono" id="path" name="path" value="/">{% endif %}
+  {% if kind == "limit" %}<div class="row-f"><div><label class="f" for="limit">Limit configured on the device (requests)</label><input class="form-f" id="limit" name="limit" type="number" min="1" value="20" required></div><div><label class="f" for="window_s">In how many seconds</label><input class="form-f" id="window_s" name="window_s" type="number" min="1" max="60" value="1"></div></div>
+    <p class="muted small">ARES sends 70 % of the limit, then 130 %, and never more. It is not a flood.</p>{% endif %}
+  {% if kind == "bot" %}<p class="muted small">A real Chromium that moves the mouse and types, the same Chromium that nobody touches, scripts, and a crawler that follows every link, also the hidden ones. It takes about 40 seconds. One browser <b>approximates</b> people: controls that learn from many clients are not proven by it.</p>{% endif %}
+  {% if kind == "dns" %}<label class="f" for="zone">Name to ask for</label><input class="form-f mono" id="zone" name="zone" value="ares.test" required>{% endif %}
+  {% if kind == "api" %}<p class="muted small">Uses the OpenAPI document of the asset: each operation as the contract says, and broken in one way at a time.</p>{% endif %}
+  {% if kind in ["load","fault"] %}
+  <div class="row-f"><div><label class="f" for="profile">Shape of the load</label><select class="form-f" id="profile" name="profile">{% for v, t in [["constant","constant"],["steps","five steps"],["ramp","ramp"],["spike","short spike"],["capacity","capacity: ten steps until it no longer holds (R2)"],["endurance","endurance: hours at a low rate"]] %}{% if kind == "load" or v == "constant" %}<option value="{{ v }}">{{ t }}</option>{% endif %}{% endfor %}</select></div>
+  <div><label class="f" for="http">HTTP</label><select class="form-f" id="http" name="http"><option>1.1</option><option>2</option></select></div>
+  <div><label class="f" for="reuse">Connections</label><select class="form-f" id="reuse" name="reuse"><option value="on">reused</option><option value="off">a new one per request</option></select></div></div>{% endif %}
+  {% if kind == "load" %}<div class="row-f"><div><label class="f" for="body_kb">Size of each answer (KB, 0 = small page)</label><input class="form-f" id="body_kb" name="body_kb" type="number" min="0" max="10240" value="0"></div><div><label class="f" for="slow_readers">Slow readers at the same time</label><input class="form-f" id="slow_readers" name="slow_readers" type="number" min="0" max="20" value="0"></div></div>
+  <label class="f" for="capture">Imitate the rhythm of a capture</label><select class="form-f" id="capture" name="capture"><option value="">no</option>{% for c in captures %}<option value="{{ c.id }}" {% if c.id == capture %}selected{% endif %}>{{ c.name }} ({{ c.of }})</option>{% endfor %}</select>{% endif %}
+  {% if kind == "fault" %}<label class="f" for="server">Server that fails</label><select class="form-f mono" id="server" name="server" required>{% for a in assets %}{% if not asset or a.id == asset %}{% for s in a.servers %}<option value="{{ s }}">{{ s }} · {{ a.name }}</option>{% endfor %}{% endif %}{% endfor %}</select>
+  <label class="f" for="fault_kind">How it fails</label><select class="form-f" id="fault_kind" name="fault_kind"><option value="down">its port closes</option><option value="error">it answers 500</option><option value="slow">it answers after 3 seconds</option></select>
+  <div class="row-f"><div><label class="f" for="at_s">At second</label><input class="form-f" id="at_s" name="at_s" type="number" min="5" value="20"></div><div><label class="f" for="for_s">For (s)</label><input class="form-f" id="for_s" name="for_s" type="number" min="1" max="{{ max.fault }}" value="20"></div><div><label class="f" for="tolerate_s">Acceptable losing requests (s)</label><input class="form-f" id="tolerate_s" name="tolerate_s" type="number" min="0" value="5"></div></div>
+  <p class="muted small">Only the ARES target fails, by itself and for that time; then it recovers alone.</p>{% endif %}
+  {% if kind in ["probes","load"] %}<fieldset class="f-perms"><legend class="small">{{ "Scenarios" if kind == "probes" else "Attacks mixed into the load (optional)" }}</legend>{% for s in scenarios %}<label class="f-check"><input type="checkbox" name="s_{{ s.slug }}" {% if kind == "probes" %}checked{% endif %}><span>{{ s.title }} <span class="muted small">{{ s.technique }} · {{ s.probes|length }}</span></span></label>{% endfor %}</fieldset>{% endif %}
+</div><div>
+  <h2>How much</h2>
+  <div class="row-f"><div><label class="f" for="rps">Requests per second</label><input class="form-f" id="rps" name="rps" type="number" min="1" max="{{ max.rps }}" value="{{ limits.rps }}"></div>
+  <div><label class="f" for="conns">Connections</label><input class="form-f" id="conns" name="conns" type="number" min="1" max="{{ max.conns }}" value="{{ limits.conns }}"></div></div>
+  <div class="row-f"><div><label class="f" for="secs">Seconds</label><input class="form-f" id="secs" name="secs" type="number" min="1" max="{{ max.endurance }}" value="{{ limits.secs }}"></div>
+  <div><label class="f" for="mb">At most (MB)</label><input class="form-f" id="mb" name="mb" type="number" min="1" max="5120" value="100"></div></div>
+  <p class="muted small">Above {{ r1.rps }} requests/s or {{ r1.conns }} connections a second person approves the test. The ceilings are {{ max.rps }} requests/s, {{ max.conns }} connections and {{ max.secs }} s ({{ (max.endurance / 3600)|int }} h at {{ max.endurance_rps }} requests/s or less); the runner may have lower ones.</p>
+  <h2>It stops by itself when</h2>
+  <div class="row-f"><div><label class="f" for="error_pct">Errors go over (%)</label><input class="form-f" id="error_pct" name="error_pct" type="number" min="0" max="100" step="0.1" value="{{ stop.error_pct }}"></div><div><label class="f" for="p95_ms">p95 goes over (ms)</label><input class="form-f" id="p95_ms" name="p95_ms" type="number" min="1" value="{{ stop.p95_ms }}"></div></div>
+  <p class="muted small">Also when you stop it, when the authorisation ends, or when the runner loses FORGE for 5 seconds.</p>
+  <label class="f" for="runner">Runner</label><select class="form-f" id="runner" name="runner">{% if runners|length > 1 %}<option value="">The one that reaches the asset</option>{% endif %}{% for r in runners %}<option value="{{ r.id }}">{{ r.name }}{{ "" if r.online else " (offline)" }}{{ " · Chromium" if r.info.browser }}</option>{% else %}<option value="">none registered</option>{% endfor %}</select>
+</div></div>
+<div class="f-actions"><button class="btn-f primary"><i class="bi bi-eye" aria-hidden="true"></i>See the plan</button><span class="muted small">Nothing is sent yet.</span></div></form>
+{% endblock %}

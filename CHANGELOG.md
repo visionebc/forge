@@ -1,5 +1,87 @@
 # Changelog
 
+## 0.37.1 — 2026-12-30 — The manual of the updates
+- **Manual, Software update**: new picture and steps for updating from the web.
+
+## 0.37.0 — 2026-12-30 — Updates from the web, also in Docker
+- **Settings › Software update works in Docker**: upload `forge-docker-<version>.tar`, read the checks, click *Apply*. FORGE backs up its database, updates and restarts. If the new version does not start, it goes back to the previous one by itself.
+- **The Docker package is signed.** It is the same file FORGE is installed with, and only a file signed with a key your installation already trusts is accepted.
+- **This version is still installed by hand**, as before: run the install command, or `sudo ./setup.sh`. That also installs the update service, and from here on you update from the page.
+- **Behind your own proxy**, let it accept 512 MB on `/settings/update/upload`.
+
+## 0.36.0 — 2026-12-30 — Every Fortinet signature, in FORGE
+- **Fortinet signatures** (new, *Release › Fortinet signatures*): every attack signature your FortiWebs, FortiGates and FortiADCs already have, with filters by device, CVE, name, severity and type. SATOM reads the devices and FORGE keeps a copy.
+- **On the page of each CVE**: the FortiWeb and FortiADC signatures that name it, and which devices have them. Look there before you write a new one.
+- Needs a SATOM that hands over the signatures. With an older one the page says so, and everything else works as before.
+
+## 0.35.0 — 2026-12-30 — The IPS of the FortiGates, for each CVE
+- **FortiGate IPS** (new, *Release › FortiGate IPS*, and on the page of each CVE): what each FortiGate does with it today. *Blocks*, *only detects*, *not in use* or *no signature*, the networks it protects, what still gets past, and the next step. SATOM reads the FortiGates every hour and FORGE copies the answer.
+- **The next step is one click**: if the FortiGate has the signature, FORGE prepares the change and SATOM applies it. If its database is old, it says to update FortiGuard. If the database is current and has nothing, it offers to write a signature.
+- **A CVE no longer suggests the IPS signature of Fortinet** when no FortiGate has one.
+- **API**: `GET /api/v1/ips/coverage` lists what each FortiGate blocks and for which networks. VEYRS reads it. A reading over 26 hours old lists nothing.
+
+## 0.34.0 — 2026-12-29 — A manual for everybody, and help on every screen
+- **Help on every screen**: the ⓘ icon beside the title says what the screen is for, and opens its page of the manual.
+- **User manual**: 68 pages in plain words, one for each screen, with numbered pictures and step-by-step instructions. It begins with a complete example, from a security hole to the proof that the protection works. It opens when you click *Documentation*, works without Internet, and takes the place of the old user guide.
+- **Menus of the documentation and of Settings**: the letters before the names are gone, and the documentation shows the manual first and the developer reference below.
+- **Documentation**: click a picture to see it in full size.
+
+## 0.33.2 — 2026-12-29 — ARES: short reasons, readable tables
+- **ARES, proven protection**: the reason names five attacks at most and counts the rest (*and 6 more*). VEYRS cut the longer ones in the middle of a word.
+- **ARES, lists of tests**: the name of the author stays on one line, and on phones the reason has room, so the rows are no longer tall and empty.
+
+## 0.33.1 — 2026-12-29 — ARES: each proof with its own reason
+- **ARES, proven protection**: each attack technique now says its own result (*7 of 16 blocked; not detected: …*). It repeated the reason of the whole test, so a protection that had passed could read *2 not detected*. SATOM and VEYRS show the new text without an update.
+- **ARES, overview**: with many checks, the table no longer squeezes the names of the assets.
+
+## 0.33.0 — 2026-12-29 — ARES checked on real FortiWeb and FortiADC, with their logs
+- **ARES, proven protection** shows a name beside each ATT&CK number (*Web attacks (T1190)*), here, in SATOM and in VEYRS.
+- **ARES, API contract**: the requests no longer carry an extra `ares` parameter. A FortiWeb with OpenAPI validation refused every request because of it, so correct calls looked like false alarms. **Repeat the contract tests made before.** Update the runner too.
+- **ARES, bots**: when the device recognises that the browser of the runner is automated, the result now also says what happened to the bots, instead of only *inconclusive*.
+- **Documentation**: what was checked on real devices, with the results, and what was not.
+
+## 0.32.1 — 2026-12-29 — ARES: more than one runner, and ModSecurity judged fairly
+- **ARES, runners**: with two or more runners, FORGE chose the one that had called last, even when it was not allowed to reach the asset, and the test was refused. It now chooses one that is online and may send there.
+- **ARES, ModSecurity**: when the asset is addressed by number, the Core Rule Set writes "Host header is a numeric IP address" for every request. ARES counted it as a detection: attacks that got through looked detected, and normal requests looked like false alarms. That line is now ignored. **Repeat the ModSecurity tests made with 0.31.0 or 0.32.0.**
+- **Phone view**: the wide tables no longer break words in the middle.
+
+## 0.32.0 — 2026-12-29 — ARES measured on FortiWeb and FortiADC, and a licence to use FORGE
+- **Licence**: FORGE is now under the Elastic License 2.0, like SATOM. You may use it, change it and run it in your own organisation, also in production. You may not offer it to others as a hosted or managed service.
+- **ARES, bots**: the runner's Chromium now browses like a person (it moves, clicks, scrolls and types) and like a page nobody looks at, and the crawler follows hidden links too, which is how a WAF sets its trap. The person, the idle browser and the scripts each leave from their own address: give the runner three in `ARES_SOURCES`.
+- **ARES, proven protection** now also counts bots, rate limit, failure of a server, TLS and API contract, not only the attack techniques, on the dashboard, in the report and in `GET /api/v1/range/coverage`. That is what SATOM and VEYRS show.
+- **ARES, failure of a server**: the result says for how many seconds in a row requests were lost.
+- **API**: a contract test created through the API takes the operations from the OpenAPI document of the asset, like the form.
+- **Fixed**: with the nginx of a classic installation, or the one FORGE writes for its own certificate, a capture or a long result over 8 MB was refused.
+- **Documentation**: a document for ARES, from the first runner to the API.
+
+## 0.31.0 — 2026-12-29 — ARES: prove that the protection you configured really acts
+- **ARES** (new, *Validation › ARES*): sends bounded, signed tests to a device you are authorised to test and compares three records: what was sent, what reached the server behind it, and what the device wrote in its log. The verdict comes from a fixed rule, never from an AI.
+- **What it tests**: web attacks and false positives, bots (with a real Chromium as the ordinary visitor), API schema, limits by address, TLS, load and latency with and without the device, long runs, TCP, UDP and DNS, and the failure of a server behind a balancer.
+- **Safety**: only registered assets inside an authorised engagement; every test shows its plan and its risk before it runs, and the ones with risk need a second person; ceilings of rate, connections, time and traffic that cannot be raised from the console; one button stops everything; a runner that loses FORGE stops by itself within 5 seconds.
+- **Runner**: a separate image, `forge-runner`, for the machine that sends the traffic. It collects its orders, so it opens no port, and it only reaches the networks written on that machine.
+- **Dashboard, comparison before and after, campaigns and schedules, demonstrated coverage by technique, signed reports** (PDF, CSV, JSON), captures (PCAP) summarised without keeping addresses or content, and an API.
+- **Research PoC**: it only sends to an asset registered in ARES whose engagement is authorised and in scope. It is checked when it starts and again when it sends.
+- **Security**: the certificate of a lab FortiWeb is checked on the connection that carries the password; forms sent from another site are refused, sign-in included; messages in a link are shown only if FORGE wrote them; wrong passwords also count by address; a password change can revoke your API keys; what a job carries is shown to administrators only; two people cannot move a signature at the same time.
+- **Upgrade**: ARES is off until an administrator turns it on. Research cases need their target registered in *ARES › Assets*.
+
+## 0.30.0 — 2026-12-29 — Three correctness fixes found while designing ARES
+- **AI tasks**: a task cancelled while the model was still answering now stays cancelled; before, the final write could overwrite it as *succeeded*.
+- **AI tasks**: a task whose last retry fails ends *failed* together with its job, instead of staying *queued* for good.
+- **Signatures**: saving a new version now holds the row lock for the whole write, so two concurrent saves can no longer both pass the state check (SEC-016).
+
+## 0.29.0 — 2026-12-29 — Authorisations end, tests never restart, and the audit trail shows tampering
+- **Engagements**: an authorisation has a last day, chosen when it is recorded (366 days at most). After it, testing stops on its own.
+- **Engagements**: two people. Whoever created the engagement or wrote part of its scope cannot authorise it. Widening the scope (a new include rule, an exclusion removed, or names without address check) withdraws the authorisation; narrowing it does not.
+- **Fuzzer and PoC**: a restart of FORGE, or a failure, ends the run and says why. It never sends the requests again by itself.
+- **Audit trail**: the database refuses to change or delete rows, and each row carries the hash of the one before. **Settings › System › Audit trail** says whether the chain is intact, or at which row it breaks. The service log has a copy of every hash.
+- **Upgrade**: authorisations already recorded keep working for 30 days, then need a new one. An installation with a single user needs a second one to authorise. Audit rows from before are chained as they are now.
+
+## 0.28.4 — 2026-12-29 — Diagrams you can see whole, and zoom
+- **Documentation**: every diagram now fits the page complete. **Expand**, or a click on the drawing, opens it full screen: scroll or pinch to zoom, drag or use the arrow keys to move, **Fit** to see it whole again.
+- The diagrams of the documents were redrawn: groups, one colour for each kind of part, the light or dark theme of FORGE and shorter texts.
+- **Fixed**: two diagrams showed *Syntax error* instead of the drawing (signature states in *Data flow*, software update in *Execution flow*).
+- **Modules**, **Tables** and **Function call graph** draw less, so they can be read; what is left out is named under the drawing.
+
 ## 0.28.3 — 2026-12-28 — The documentation covers the general package and what was measured
 - **Device controls** (document): how an update replaces the version on the device, and what was measured for OpenAPI, signature exceptions, gRPC, extended signatures, MCP and thresholds. ATLAS answers from it.
 - **User guide**: how to grow one package version after version.

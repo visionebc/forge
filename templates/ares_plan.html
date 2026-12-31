@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% import "macros.html" as m %}{% import "ares_m.html" as x %}{% set active = "ares" %}
+{% block title %}Plan{% endblock %}
+{% block content %}
+{{ x.head(p.title, "new", ares, csrf, me) }}
+<p class="muted">Nothing has been sent. This is exactly what will be done.</p>
+<div class="f-grid two">
+<section class="f-card"><h2>Plan {{ x.risk(p.risk) }}</h2><table class="f-table"><tbody>
+  <tr><th>Asset</th><td>{{ p.asset_name }} · {{ p.platform }} · must {{ "block" if p.must_block else "detect" }}</td></tr>
+  <tr><th>Address</th><td class="mono small">{{ p.target.scheme }}://{{ p.target.host }}:{{ p.target.port }} → <b>{{ p.target.ip }}</b></td></tr>
+  {% if p.direct %}<tr><th>Calibration</th><td class="mono small">{{ p.direct.ip }}:{{ p.direct.port }}, without the device</td></tr>{% endif %}
+  <tr><th>Most requests</th><td>{{ p.requests }}{% if p.load_pct is not none %} · up to {{ p.load_pct|round(1) }} % of what the device is known to take{% endif %}</td></tr>
+  <tr><th>Ceilings</th><td>{{ p.limits.rps }} requests/s · {{ p.limits.conns }} connections · {{ p.limits.secs }} s · {{ (p.limits.bytes / 1048576)|int }} MB</td></tr>
+  <tr><th>Stops at</th><td>{{ p.stop_if.error_pct }} % of errors · p95 {{ p.stop_if.p95_ms|int }} ms</td></tr>
+  <tr><th>Runner</th><td>{{ p.runner_name }}</td></tr>
+  <tr><th>Verdict from</th><td>{{ {"satom":"what arrived and the log of the device, read through SATOM","runner":"what arrived and the log read by the runner","none":"what arrived only"}[p.log_source] }}</td></tr>
+  <tr><th>Work</th><td class="mono small">{{ work|tojson }}</td></tr>
+</tbody></table></section>
+<section class="f-card f-col"><h2>Checks</h2><ul class="f-checks">{% for c in checks %}<li class="{{ 'b-ok' if c.ok else 'b-bad' }}"><i class="bi bi-{{ 'check2-circle' if c.ok else 'x-octagon' }}" aria-hidden="true"></i> {{ c.name }}{% if c.detail %} <span class="muted small">{{ c.detail }}</span>{% endif %}</li>{% endfor %}</ul>
+  {% if p.risk == "R2" %}<div class="warnbox">It looks for the limit of the device or simulates a fault: <b>another person</b> has to approve it before anything is sent.</div>{% endif %}
+  <div class="f-actions f-push"><a class="btn-f" href="{{ back }}">Back</a><form method="post" action="/ares/runs" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ask" value="{{ ask }}"><input type="hidden" name="sha" value="{{ sha }}"><button class="btn-f primary" {% if not ok %}disabled{% endif %}><i class="bi bi-play-fill" aria-hidden="true"></i>{{ "Ask for approval" if p.risk == "R2" else "Start" }}</button></form></div></section></div>
+{% if campaigns %}<form method="post" action="/ares/campaigns/add" class="f-card row-f"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="add"><input type="hidden" name="ask" value="{{ ask }}"><div><label class="f" for="cmp">Or add it to a campaign</label><select class="form-f" id="cmp" name="campaign">{% for c in campaigns %}<option value="{{ c.id }}">{{ c.name }} ({{ c.schedule }})</option>{% endfor %}</select></div><div class="f-actions"><button class="btn-f">Add</button></div></form>{% endif %}
+{% endblock %}

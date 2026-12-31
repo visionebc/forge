@@ -44,7 +44,10 @@ This document describes the visual and interaction design as implemented in `sta
 **Docs layout** (`doc.html`):
 - Two columns: the article card and a 240 px sticky aside (`top: 70px`) with "On this page" and "All documents".
 - Below 1000 px it collapses to one column (inline `<style>` in the template).
-- Mermaid diagrams render from `pre.mermaid` with the dark or default theme, following the computed `color-scheme`.
+- Mermaid diagrams render from `pre.mermaid` with the tokens of the current theme, and are drawn again when it changes. The whole drawing always fits the page; **Expand** (or a click) opens the full-screen viewer with zoom and pan (`diagrams()` and `viewer()` in `forge.js`).
+- In a diagram, `class NODE kind` gives a part its colour: `app` (FORGE, purple), `data` (storage, cyan), `ext` (outside systems, blue), `lab` (tests and decisions, amber), `human` (people, green), `root` (root or failure, red). Aim for at most 900 px wide and 900 px high; split a larger one.
+
+**Documentation menu** (`templates/devdocs/_base.html`): two parts, *User manual* and *Developers and reference*, each with collapsible groups: icon, name and number of pages. No letters or numbers before a name, here or in the Settings menu.
 
 **Sign-in page**: a centred card (`.login-card`, max 380 px, radius 12 px) with a 120 px logo, the letter-spaced title "FORGE", the subtitle, and a full-width primary button.
 
@@ -121,6 +124,12 @@ The brand colours, gradient and radius are not redefined in the light theme. Tex
 - **Elevation**: only menus have a shadow (`0 10px 30px rgba(0,0,0,.25)`), plus the mobile drawer overlay. Everything else is flat, with 1 px borders.
 
 ## Components
+
+**Screen help** `.f-help-btn`: the ⓘ beside the `h1` of every screen. The template does nothing: `render()` (`state.rs`) adds it when `docs::screens()` finds an article of the manual whose header names the template. Hover, click or Enter opens the box, with the text and the link to the article. A screen without an article fails the test `the_manual_covers_every_screen`.
+
+**Manual article** `docs/MANUAL_*.md`: `<!-- screen: x.html -->` takes the title and the first paragraph as help text (40–419 characters, no Markdown); `<!-- screen: y.html · Title · Text -->` adds another screen to the same article. Order: what it is for, where to find it, who can use it, picture, numbered legend, steps, problems. Write for somebody who has never seen the product.
+
+**Manual picture** `static/manual/*.webp`: made by `scripts/manual-shots.py` from a FORGE with example data, never from a real one. Light theme, only the content, numbered marks that match the legend. A click shows it in full size.
 
 **Card** `.f-card`: surface background, border, 8 px radius, 1rem padding. `min-width: 0` and `overflow-wrap: anywhere`, so long hashes never break the layout. Sections use `<section class="f-card">` with an `h2`.
 
